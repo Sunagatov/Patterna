@@ -1,9 +1,11 @@
 package com.sunagatov.memora.backend.capture.store
 
 import java.util.concurrent.ConcurrentHashMap
+import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 
 @Component
+@Profile("!mongo")
 class InMemoryFailureNotificationStore : FailureNotificationStore {
 
     private val delivered = ConcurrentHashMap.newKeySet<String>()
