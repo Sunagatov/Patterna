@@ -58,3 +58,9 @@ For a new chat or contributor, start with [the handoff](docs/handoff.md).
 The automated checks test frontend behaviour/builds, PostgreSQL API behaviour,
 migrations and the generated API contract. All CI credentials belong only to
 its disposable local database. No production access is required.
+
+Browser regression checks run with `cd frontend && npm run test:browser`.
+They use an isolated local API/database and `PATTERNA_BROWSER_PASSWORD` for its
+owner sign-in. CI prepares a disposable PostgreSQL database and browser fixture
+automatically. Desktop and phone-sized Chromium checks cover closed-page draft
+recovery, explicit saving with unavailable device storage, and backup preview/restore.

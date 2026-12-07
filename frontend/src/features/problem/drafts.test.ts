@@ -67,4 +67,14 @@ describe("recoverable device drafts", () => {
     writeDraft(device, 1, saved);
     expect(readDraft(device, 1)?.baseVersion).toBe(4);
   });
+  it("distinguishes unavailable storage from a damaged saved draft", () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error("unavailable");
+      },
+    } as unknown as Storage;
+    expect(() => readDraft(blocked, 1)).toThrow(
+      "Device storage is unavailable",
+    );
+  });
 });

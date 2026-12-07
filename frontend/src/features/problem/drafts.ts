@@ -4,6 +4,8 @@ import type { SolutionDraft } from "./solutions";
 const prefix = "patterna.solution-draft.v1.";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
+export class DraftStorageUnavailable extends Error {}
+
 export interface RecoveredDraft {
   solutionId: string | null;
   newId: string;
@@ -17,7 +19,12 @@ export function readDraft(
   storage: Storage,
   problemId: number,
 ): RecoveredDraft | null {
-  const raw = storage.getItem(prefix + problemId);
+  let raw: string | null;
+  try {
+    raw = storage.getItem(prefix + problemId);
+  } catch {
+    throw new DraftStorageUnavailable("Device storage is unavailable");
+  }
   if (!raw) return null;
   const value: unknown = JSON.parse(raw);
   if (!value || typeof value !== "object") throw new Error("Invalid draft");
