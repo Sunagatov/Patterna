@@ -67,6 +67,22 @@ class ProgressPatch(ApiModel):
 class ProgressView(ApiModel):
     status: Status
     needs_review: bool
+    first_solved_at: AwareDatetime | None = None
+    status_changed_at: AwareDatetime | None = None
+
+
+class StatusChangeView(ApiModel):
+    id: UUID
+    problem_id: int
+    from_status: Status
+    to_status: Status
+    changed_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def require_transition(self):
+        if self.from_status == self.to_status:
+            raise ValueError("A status change needs different statuses")
+        return self
 
 
 class PracticeEntry(ApiModel):
@@ -190,3 +206,72 @@ class ImportPayload(ApiModel):
 class Workspace(ApiModel):
     problems: list[ProblemView]
     solutions: list[SolutionView]
+
+
+class BackupProblem(ApiModel):
+    id: int
+    lc_slug: str = Field(
+        min_length=1, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    )
+
+
+class BackupProgress(ProgressView):
+    problem_id: int
+
+
+class BackupPractice(PracticeEntry):
+    problem_id: int
+
+
+class RestoreIssue(ApiModel):
+    kind: str
+    problem: str
+    reason: str
+
+
+class BackupDocument(ApiModel):
+    format: Literal["patterna-backup"]
+    version: Literal[1]
+    exported_at: AwareDatetime
+    problems: list[BackupProblem] = Field(max_length=20000)
+    progress: list[BackupProgress] = Field(max_length=20000)
+    practices: list[BackupPractice] = Field(max_length=100000)
+    solutions: list[SolutionView] = Field(max_length=10000)
+    status_changes: list[StatusChangeView] = Field(
+        default_factory=list, max_length=100000
+    )
+
+    @model_validator(mode="after")
+    def validate_identities(self):
+        ids = {problem.id for problem in self.problems}
+        if len(ids) != len(self.problems) or len(
+            {p.lc_slug for p in self.problems}
+        ) != len(ids):
+            raise ValueError("Problem identities must be unique")
+        for entries, key in [
+            (self.progress, "problem_id"),
+            (self.practices, "id"),
+            (self.solutions, "id"),
+            (self.status_changes, "id"),
+        ]:
+            if len({getattr(item, key) for item in entries}) != len(entries):
+                raise ValueError("Duplicate backup record identity")
+            if any(item.problem_id not in ids for item in entries):
+                raise ValueError("Backup record references an unknown problem")
+        return self
+
+
+class RestoreCounts(ApiModel):
+    added: int = 0
+    unchanged: int = 0
+    conflicts: int = 0
+    unavailable: int = 0
+
+
+class RestoreReport(ApiModel):
+    progress: RestoreCounts
+    practices: RestoreCounts
+    solutions: RestoreCounts
+    status_changes: RestoreCounts
+    applied: bool = False
+    issues: list[RestoreIssue] = Field(default_factory=list)

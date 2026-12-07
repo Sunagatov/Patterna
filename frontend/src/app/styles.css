@@ -1947,3 +1947,16 @@ legend {
     transition-duration: 0.01ms !important;
   }
 }
+/* Owner tools fit both the library toolbar and narrow phone screens. */
+.practice-next-bar { display: flex; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.coverage-caption { margin: 0; flex: 1 1 16rem; font-size: .85rem; line-height: 1.6; color: var(--text-muted); }
+.practice-next-content, .data-tools-content { padding: 1.25rem; max-width: 42rem; }
+.practice-next-content select, .data-tools-content input { max-width: 100%; }
+.data-table-scroll { max-width: 100%; overflow-x: auto; }
+.data-tools-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.data-tools-content th, .data-tools-content td { padding: .5rem; text-align: left; border-bottom: 1px solid currentColor; }
+.data-tools-content li { overflow-wrap: anywhere; }
+.draft-recovery, .device-draft-status, .solution-loading, .status-history { padding: 1rem; }
+.device-draft-status { font-size: .85rem; margin: 0; }
+.status-history { border-top: 1px solid currentColor; }
+.status-history li { margin-bottom: .75rem; }

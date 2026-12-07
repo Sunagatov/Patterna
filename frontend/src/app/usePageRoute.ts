@@ -5,6 +5,7 @@ const currentUrl = () => location.pathname + location.search + location.hash;
 export function usePageRoute() {
   const [url, setUrl] = useState(currentUrl);
   const dirty = useRef(false);
+  const discard = useRef<(() => void) | undefined>(undefined);
   const position = useRef<number>(history.state?.patternaPosition ?? 0);
   const restoring = useRef(false);
   const previousUrl = useRef(url);
@@ -36,6 +37,8 @@ export function usePageRoute() {
         }
         return;
       }
+      if (dirty.current) discard.current?.();
+      discard.current = undefined;
       position.current =
         typeof nextPosition === "number" ? nextPosition : position.current - 1;
       previousUrl.current = currentUrl();
@@ -62,6 +65,8 @@ export function usePageRoute() {
       !window.confirm("Discard your unsaved solution changes?")
     )
       return;
+    if (dirty.current) discard.current?.();
+    discard.current = undefined;
     dirty.current = false;
     position.current += 1;
     history.pushState({ patternaPosition: position.current }, "", nextUrl);
@@ -70,8 +75,9 @@ export function usePageRoute() {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }
 
-  const setDirty = useCallback((value: boolean) => {
+  const setDirty = useCallback((value: boolean, onDiscard?: () => void) => {
     dirty.current = value;
+    discard.current = onDiscard;
   }, []);
   return { url, navigate, setDirty };
 }

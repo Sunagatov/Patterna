@@ -102,8 +102,7 @@ def import_details(db: Session, catalogue: CatalogueDetails, *, check_only: bool
         where=incoming_rank >= existing_rank,
     ).returning(ProblemDetail.platform, ProblemDetail.verification)
     counts = Counter(
-        (platform, verification)
-        for platform, verification in db.execute(write, rows)
+        (platform, verification) for platform, verification in db.execute(write, rows)
     )
     db.commit()
     return counts

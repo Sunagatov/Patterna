@@ -1,0 +1,74 @@
+import { solutionContent } from "./solutions";
+import type { SolutionDraft } from "./solutions";
+
+const prefix = "patterna.solution-draft.v1.";
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+export interface RecoveredDraft {
+  solutionId: string | null;
+  newId: string;
+  writerId: string;
+  baseVersion: number;
+  draft: SolutionDraft;
+  savedAt: string;
+}
+
+export function readDraft(
+  storage: Storage,
+  problemId: number,
+): RecoveredDraft | null {
+  const raw = storage.getItem(prefix + problemId);
+  if (!raw) return null;
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== "object") throw new Error("Invalid draft");
+  const record = value as RecoveredDraft;
+  if (
+    (record.solutionId !== null &&
+      (typeof record.solutionId !== "string" ||
+        !uuid.test(record.solutionId))) ||
+    typeof record.newId !== "string" ||
+    !uuid.test(record.newId) ||
+    typeof record.writerId !== "string" ||
+    !uuid.test(record.writerId) ||
+    !Number.isInteger(record.baseVersion) ||
+    record.baseVersion < 0 ||
+    (record.solutionId === null && record.baseVersion !== 0) ||
+    typeof record.savedAt !== "string" ||
+    Number.isNaN(Date.parse(record.savedAt)) ||
+    !record.draft ||
+    typeof record.draft !== "object" ||
+    Object.keys(solutionContent(record.draft)).some(
+      (key) => typeof record.draft[key as keyof SolutionDraft] !== "string",
+    ) ||
+    record.draft.code.length > 200000 ||
+    record.draft.thoughts.length > 200000
+  )
+    throw new Error("Invalid draft");
+  return record;
+}
+
+export function writeDraft(
+  storage: Storage,
+  problemId: number,
+  draft: RecoveredDraft,
+  expectedId?: string,
+) {
+  const existing = readDraft(storage, problemId);
+  if (
+    existing &&
+    existing.writerId !== draft.writerId &&
+    existing.writerId !== expectedId
+  )
+    throw new Error("Another tab has a draft");
+  storage.setItem(prefix + problemId, JSON.stringify(draft));
+}
+
+export function discardDraft(
+  storage: Storage,
+  problemId: number,
+  expectedId?: string,
+) {
+  if (expectedId && readDraft(storage, problemId)?.writerId !== expectedId)
+    return;
+  storage.removeItem(prefix + problemId);
+}

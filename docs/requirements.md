@@ -4,7 +4,7 @@ Patterna is a private, single-user algorithm problem library and practice tracke
 
 ## Main page
 
-- Home-linked Patterna brand, header and footer adapted from Iced Latte.
+- Home-linked Patterna brand, header and footer.
 - The Patterna logo is the library/home link. Omit the redundant Problems link in the main header, the Problem library back link and previous/next problem arrows in the task header.
 - Task badges show difficulty, category and study-list memberships together beneath the title (e.g. Easy · Arrays & Hashing · NeetCode 250). Do not repeat Topics & patterns or Study lists as lower sections.
 - Header light/dark theme button; no header Needs review button.
@@ -47,3 +47,15 @@ The NeetCode 250 Google Docs catalogue supplies original Patterna restatements, 
 The question pane follows the NeetCode-style reading layout: title and badges, description, examples, requirements and constraints. The later user instruction supersedes the earlier Platforms-row design: remove the entire Source details table, including platform controls, source slug, duplicate difficulty and unavailable-content rows. Do not show separate platform tabs or a large “Read the original problem” section. The editor save bar shows actions and save/error feedback, without static explanatory or keyboard-helper text.
 
 The single owner signs in with a password. The API persists catalogue metadata, question details, statuses, review flags, practice history and saved solutions. Theme and default list stay browser-local. Previous browser saves can be explicitly imported, with illustrative practice excluded and existing server records taking precedence.
+
+
+## Daily practice and data protection
+
+- Recover code and thoughts drafts on the same device after reload or browser closure. Recovery is explicit and does not replace a saved solution. Preserve the original solution ID and saved version for retries and conflict checks. Report unavailable/full storage and protect another tab's draft.
+- Practise next suggests Needs review or Unsolved problems from the selected list and current filters, with oldest practice first and unpractised entries clearly identified. Skipping and opening never change progress.
+- Topic coverage shows classified and unclassified counts. Known source categories participate in topic filtering without assigning invented classifications. Unknown topics remain searchable as an explicit filter.
+- Record future manual status transitions and the first known solved timestamp. Keep historical dates unknown. Status dates and practice dates remain separate.
+- Export saved personal work as a versioned JSON backup, excluding credentials and device drafts. Preview restore additions, conflicts and unavailable source identities before applying. Restore adds missing records and keeps existing records; it never overwrites conflicts.
+- Load solution contents per problem on demand. The lightweight library response excludes all solution bodies. Keep legacy API response support during rolling upgrades.
+- Owner sessions default to 30 days; the duration is configurable from 1 to 90 days. Logout revokes the server session. Existing sessions retain their original expiry.
+- The default development branch contains this application and runs frontend and PostgreSQL API checks on changes.

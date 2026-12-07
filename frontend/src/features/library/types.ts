@@ -29,6 +29,8 @@ export interface Problem {
   tags: string[];
   status: TaskStatus;
   needsReview: boolean;
+  firstSolvedAt?: string | null;
+  statusChangedAt?: string | null;
   history: PracticeEntry[];
 }
 
@@ -39,6 +41,7 @@ export interface LibraryFilters {
   platforms: Platform[];
   needsReview: boolean;
   labelMatch: "any" | "all";
+  classification?: "all" | "classified" | "unclassified";
 }
 
 export type SortOrder =
@@ -50,7 +53,9 @@ export type SortOrder =
   | "practice"
   | "practice-desc"
   | "recent"
-  | "oldest";
+  | "oldest"
+  | "first-solved"
+  | "first-solved-desc";
 
 export const studyLists: { id: LibraryListId; name: string }[] = [
   { id: "nc250", name: "NeetCode 250" },
@@ -73,5 +78,6 @@ export function emptyFilters(): LibraryFilters {
     platforms: [],
     needsReview: false,
     labelMatch: "any",
+    classification: "all",
   };
 }

@@ -59,3 +59,25 @@ After changing the API, regenerate both checked-in contracts from `backend/`.
 uv run python export_openapi.py
 npm --prefix ../frontend exec --yes --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 -- openapi-typescript openapi.json -o ../frontend/src/api/schema.d.ts
 ```
+
+
+## Sessions and portable backups
+
+New sessions last 30 days by default. Set `PATTERNA_SESSION_DAYS` to a value from
+1 to 90 to choose another lifetime. Existing sessions keep their original expiry;
+signing out revokes them immediately. Keep secure cookies enabled on HTTPS.
+
+The signed-in Your data dialog downloads saved progress, practices, solutions
+and status history as a versioned JSON backup. Keep exports private. Restore
+previews additions and conflicts, matches problems by source slug, and adds
+missing records without overwriting current data. It excludes account/session
+credentials, source question content and browser-only drafts. Repeating a
+restore is safe. Unknown catalogue identities are reported and skipped.
+
+Restore requests are limited to 32 MiB. Configure the same or a larger request
+limit on an installation's reverse proxy if it has a smaller default. Test a
+backup in a disposable database before relying on it for recovery.
+
+The nullable status-date migration leaves existing historical dates unknown.
+Future manual status changes create dated records; review and practice actions
+do not fabricate status events.

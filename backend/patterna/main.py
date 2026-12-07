@@ -6,8 +6,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError, TimeoutError
 
-from . import auth, workspace
+from . import auth, backups, workspace
 from .auth import DB
+from .body_limit import BodyLimitMiddleware
 from .models import Problem
 from .schemas import ApiError
 
@@ -22,6 +23,7 @@ app = FastAPI(
         503: {"model": ApiError, "description": "Service unavailable"},
     },
 )
+app.add_middleware(BodyLimitMiddleware)
 
 
 @app.exception_handler(RequestValidationError)
@@ -73,6 +75,7 @@ async def protect_browser_writes(request: Request, call_next):
 
 app.include_router(auth.router)
 app.include_router(workspace.router)
+app.include_router(backups.router)
 
 
 @app.get("/api/health", tags=["health"])

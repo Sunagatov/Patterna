@@ -10,9 +10,7 @@ export function useLibrary(initial: Problem[]) {
   const [problems, setProblems] = useState(initial);
   const practiceRetries = useRef(new Map<string, string>());
   const requests = useRef(new Set<string>());
-  const [pendingChanges, setPendingChanges] = useState(
-    () => new Set<string>(),
-  );
+  const [pendingChanges, setPendingChanges] = useState(() => new Set<string>());
 
   function update(id: number, change: (problem: Problem) => Problem) {
     setProblems((current) =>
@@ -44,7 +42,12 @@ export function useLibrary(initial: Problem[]) {
         body: change,
       });
       if (data)
-        update(id, (problem) => ({ ...problem, [field]: data[field] }));
+        update(id, (problem) => ({
+          ...problem,
+          [field]: data[field],
+          firstSolvedAt: data.firstSolvedAt,
+          statusChangedAt: data.statusChangedAt,
+        }));
     });
   }
 

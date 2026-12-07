@@ -108,6 +108,16 @@
         "operationId": "get_workspace_api_workspace_get",
         "parameters": [
           {
+            "name": "include_solutions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Solutions"
+            }
+          },
+          {
             "name": "patterna_session",
             "in": "cookie",
             "required": false,
@@ -131,6 +141,150 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/problems/{problem_id}/solutions": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Get Solutions",
+        "operationId": "get_solutions_api_problems__problem_id__solutions_get",
+        "parameters": [
+          {
+            "name": "problem_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Problem Id"
+            }
+          },
+          {
+            "name": "patterna_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patterna Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolutionView"
+                  },
+                  "title": "Response Get Solutions Api Problems  Problem Id  Solutions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/problems/{problem_id}/status-history": {
+      "get": {
+        "tags": [
+          "workspace"
+        ],
+        "summary": "Get Status History",
+        "operationId": "get_status_history_api_problems__problem_id__status_history_get",
+        "parameters": [
+          {
+            "name": "problem_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Problem Id"
+            }
+          },
+          {
+            "name": "patterna_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patterna Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatusChangeView"
+                  },
+                  "title": "Response Get Status History Api Problems  Problem Id  Status History Get"
                 }
               }
             }
@@ -645,6 +799,16 @@
         "operationId": "import_browser_data_api_browser_import_post",
         "parameters": [
           {
+            "name": "include_solutions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Solutions"
+            }
+          },
+          {
             "name": "patterna_session",
             "in": "cookie",
             "required": false,
@@ -678,6 +842,203 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/export": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Export Data",
+        "operationId": "export_data_api_data_export_get",
+        "parameters": [
+          {
+            "name": "patterna_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patterna Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDocument"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/restore/preview": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Preview Restore",
+        "operationId": "preview_restore_api_data_restore_preview_post",
+        "parameters": [
+          {
+            "name": "patterna_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patterna Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/restore": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Apply Restore",
+        "operationId": "apply_restore_api_data_restore_post",
+        "parameters": [
+          {
+            "name": "patterna_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Patterna Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreReport"
                 }
               }
             }
@@ -766,6 +1127,179 @@
           "detail"
         ],
         "title": "ApiError"
+      },
+      "BackupDocument": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "patterna-backup",
+            "title": "Format"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exportedat"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/BackupProblem"
+            },
+            "type": "array",
+            "maxItems": 20000,
+            "title": "Problems"
+          },
+          "progress": {
+            "items": {
+              "$ref": "#/components/schemas/BackupProgress"
+            },
+            "type": "array",
+            "maxItems": 20000,
+            "title": "Progress"
+          },
+          "practices": {
+            "items": {
+              "$ref": "#/components/schemas/BackupPractice"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Practices"
+          },
+          "solutions": {
+            "items": {
+              "$ref": "#/components/schemas/SolutionView"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Solutions"
+          },
+          "statusChanges": {
+            "items": {
+              "$ref": "#/components/schemas/StatusChangeView"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Statuschanges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "exportedAt",
+          "problems",
+          "progress",
+          "practices",
+          "solutions"
+        ],
+        "title": "BackupDocument"
+      },
+      "BackupPractice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "problemId": {
+            "type": "integer",
+            "title": "Problemid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "problemId"
+        ],
+        "title": "BackupPractice"
+      },
+      "BackupProblem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "lcSlug": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Lcslug"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "lcSlug"
+        ],
+        "title": "BackupProblem"
+      },
+      "BackupProgress": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "Not started",
+              "In progress",
+              "Unsolved",
+              "Solved"
+            ],
+            "title": "Status"
+          },
+          "needsReview": {
+            "type": "boolean",
+            "title": "Needsreview"
+          },
+          "firstSolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstsolvedat"
+          },
+          "statusChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statuschangedat"
+          },
+          "problemId": {
+            "type": "integer",
+            "title": "Problemid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "needsReview",
+          "problemId"
+        ],
+        "title": "BackupProgress"
       },
       "ImportPayload": {
         "properties": {
@@ -1121,6 +1655,30 @@
             "type": "boolean",
             "title": "Needsreview"
           },
+          "firstSolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstsolvedat"
+          },
+          "statusChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statuschangedat"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -1272,6 +1830,30 @@
           "needsReview": {
             "type": "boolean",
             "title": "Needsreview"
+          },
+          "firstSolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstsolvedat"
+          },
+          "statusChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statuschangedat"
           }
         },
         "additionalProperties": false,
@@ -1281,6 +1863,94 @@
           "needsReview"
         ],
         "title": "ProgressView"
+      },
+      "RestoreCounts": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added",
+            "default": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged",
+            "default": 0
+          },
+          "conflicts": {
+            "type": "integer",
+            "title": "Conflicts",
+            "default": 0
+          },
+          "unavailable": {
+            "type": "integer",
+            "title": "Unavailable",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RestoreCounts"
+      },
+      "RestoreIssue": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "problem": {
+            "type": "string",
+            "title": "Problem"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "problem",
+          "reason"
+        ],
+        "title": "RestoreIssue"
+      },
+      "RestoreReport": {
+        "properties": {
+          "progress": {
+            "$ref": "#/components/schemas/RestoreCounts"
+          },
+          "practices": {
+            "$ref": "#/components/schemas/RestoreCounts"
+          },
+          "solutions": {
+            "$ref": "#/components/schemas/RestoreCounts"
+          },
+          "statusChanges": {
+            "$ref": "#/components/schemas/RestoreCounts"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied",
+            "default": false
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "progress",
+          "practices",
+          "solutions",
+          "statusChanges"
+        ],
+        "title": "RestoreReport"
       },
       "SolutionView": {
         "properties": {
@@ -1417,6 +2087,54 @@
           "version"
         ],
         "title": "SolutionWrite"
+      },
+      "StatusChangeView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "problemId": {
+            "type": "integer",
+            "title": "Problemid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "Not started",
+              "In progress",
+              "Unsolved",
+              "Solved"
+            ],
+            "title": "Fromstatus"
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "Not started",
+              "In progress",
+              "Unsolved",
+              "Solved"
+            ],
+            "title": "Tostatus"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "problemId",
+          "fromStatus",
+          "toStatus",
+          "changedAt"
+        ],
+        "title": "StatusChangeView"
       },
       "Workspace": {
         "properties": {

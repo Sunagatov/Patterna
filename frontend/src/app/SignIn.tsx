@@ -22,7 +22,9 @@ export function SignIn({
           setError("");
           try {
             await api.POST("/api/session", { body: { password } });
-            const { data } = await api.GET("/api/workspace");
+            const { data } = await api.GET("/api/workspace", {
+              params: { query: { include_solutions: false } },
+            });
             if (!data) throw new Error("Missing workspace");
             form.reset();
             onSignIn(data);

@@ -72,6 +72,20 @@ class Progress(Base):
     problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), primary_key=True)
     status: Mapped[str] = mapped_column(String(12), server_default="Not started")
     needs_review: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    first_solved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StatusChange(Base):
+    __tablename__ = "status_changes"
+    __table_args__ = (
+        CheckConstraint("from_status <> to_status", name="status_change_is_change"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"), index=True)
+    from_status: Mapped[str] = mapped_column(String(12))
+    to_status: Mapped[str] = mapped_column(String(12))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Practice(Base):

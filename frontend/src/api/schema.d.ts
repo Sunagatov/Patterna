@@ -39,6 +39,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/problems/{problem_id}/solutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Solutions */
+        get: operations["get_solutions_api_problems__problem_id__solutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/problems/{problem_id}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Status History */
+        get: operations["get_status_history_api_problems__problem_id__status_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/problems/{problem_id}/question": {
         parameters: {
             query?: never;
@@ -126,6 +160,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Data */
+        get: operations["export_data_api_data_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/restore/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Restore */
+        post: operations["preview_restore_api_data_restore_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Restore */
+        post: operations["apply_restore_api_data_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -151,6 +236,72 @@ export interface components {
         ApiError: {
             /** Detail */
             detail: string;
+        };
+        /** BackupDocument */
+        BackupDocument: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "patterna-backup";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /**
+             * Exportedat
+             * Format: date-time
+             */
+            exportedAt: string;
+            /** Problems */
+            problems: components["schemas"]["BackupProblem"][];
+            /** Progress */
+            progress: components["schemas"]["BackupProgress"][];
+            /** Practices */
+            practices: components["schemas"]["BackupPractice"][];
+            /** Solutions */
+            solutions: components["schemas"]["SolutionView"][];
+            /** Statuschanges */
+            statusChanges?: components["schemas"]["StatusChangeView"][];
+        };
+        /** BackupPractice */
+        BackupPractice: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Problemid */
+            problemId: number;
+        };
+        /** BackupProblem */
+        BackupProblem: {
+            /** Id */
+            id: number;
+            /** Lcslug */
+            lcSlug: string;
+        };
+        /** BackupProgress */
+        BackupProgress: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "Not started" | "In progress" | "Unsolved" | "Solved";
+            /** Needsreview */
+            needsReview: boolean;
+            /** Firstsolvedat */
+            firstSolvedAt?: string | null;
+            /** Statuschangedat */
+            statusChangedAt?: string | null;
+            /** Problemid */
+            problemId: number;
         };
         /** ImportPayload */
         ImportPayload: {
@@ -290,6 +441,10 @@ export interface components {
             status: "Not started" | "In progress" | "Unsolved" | "Solved";
             /** Needsreview */
             needsReview: boolean;
+            /** Firstsolvedat */
+            firstSolvedAt?: string | null;
+            /** Statuschangedat */
+            statusChangedAt?: string | null;
             /** Id */
             id: number;
             /** Title */
@@ -332,6 +487,56 @@ export interface components {
             status: "Not started" | "In progress" | "Unsolved" | "Solved";
             /** Needsreview */
             needsReview: boolean;
+            /** Firstsolvedat */
+            firstSolvedAt?: string | null;
+            /** Statuschangedat */
+            statusChangedAt?: string | null;
+        };
+        /** RestoreCounts */
+        RestoreCounts: {
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /**
+             * Unchanged
+             * @default 0
+             */
+            unchanged: number;
+            /**
+             * Conflicts
+             * @default 0
+             */
+            conflicts: number;
+            /**
+             * Unavailable
+             * @default 0
+             */
+            unavailable: number;
+        };
+        /** RestoreIssue */
+        RestoreIssue: {
+            /** Kind */
+            kind: string;
+            /** Problem */
+            problem: string;
+            /** Reason */
+            reason: string;
+        };
+        /** RestoreReport */
+        RestoreReport: {
+            progress: components["schemas"]["RestoreCounts"];
+            practices: components["schemas"]["RestoreCounts"];
+            solutions: components["schemas"]["RestoreCounts"];
+            statusChanges: components["schemas"]["RestoreCounts"];
+            /**
+             * Applied
+             * @default false
+             */
+            applied: boolean;
+            /** Issues */
+            issues?: components["schemas"]["RestoreIssue"][];
         };
         /** SolutionView */
         SolutionView: {
@@ -387,6 +592,31 @@ export interface components {
             thoughts: string;
             /** Version */
             version: number;
+        };
+        /** StatusChangeView */
+        StatusChangeView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Problemid */
+            problemId: number;
+            /**
+             * Fromstatus
+             * @enum {string}
+             */
+            fromStatus: "Not started" | "In progress" | "Unsolved" | "Solved";
+            /**
+             * Tostatus
+             * @enum {string}
+             */
+            toStatus: "Not started" | "In progress" | "Unsolved" | "Solved";
+            /**
+             * Changedat
+             * Format: date-time
+             */
+            changedAt: string;
         };
         /** Workspace */
         Workspace: {
@@ -484,7 +714,9 @@ export interface operations {
     };
     get_workspace_api_workspace_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_solutions?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -500,6 +732,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_solutions_api_problems__problem_id__solutions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: {
+                patterna_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolutionView"][];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_status_history_api_problems__problem_id__status_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                problem_id: number;
+            };
+            cookie?: {
+                patterna_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangeView"][];
                 };
             };
             /** @description Invalid request */
@@ -790,7 +1106,9 @@ export interface operations {
     };
     import_browser_data_api_browser_import_post: {
         parameters: {
-            query?: never;
+            query?: {
+                include_solutions?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -810,6 +1128,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    export_data_api_data_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                patterna_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupDocument"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    preview_restore_api_data_restore_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                patterna_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreReport"];
+                };
+            };
+            /** @description Invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    apply_restore_api_data_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                patterna_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreReport"];
                 };
             };
             /** @description Invalid request */

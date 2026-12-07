@@ -1,0 +1,260 @@
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from sqlalchemy import delete
+from test_api import DRAFT, PASSWORD, login
+
+from patterna.auth import database
+from patterna.body_limit import BodyLimitMiddleware
+from patterna.main import app
+from patterna.models import Practice, Problem, Progress, Solution, StatusChange
+
+
+@contextmanager
+def owner_database():
+    iterator = app.dependency_overrides[database]()
+    try:
+        yield next(iterator)
+    finally:
+        iterator.close()
+
+
+def saved_work(browser):
+    login(browser)
+    assert (
+        browser.patch(
+            "/api/problems/1/progress", json={"status": "Solved", "needsReview": True}
+        ).status_code
+        == 200
+    )
+    assert (
+        browser.put(
+            f"/api/problems/1/practices/{(practice_id := uuid4())}",
+            json={"id": str(practice_id), "date": "2026-11-01"},
+        ).status_code
+        == 200
+    )
+    assert (
+        browser.put(
+            f"/api/problems/1/solutions/{uuid4()}", json={**DRAFT, "version": 0}
+        ).status_code
+        == 200
+    )
+    return browser.get("/api/data/export").json()
+
+
+def test_default_session_is_30_days_and_logout_revokes_it(client):
+    response = client.post("/api/session", json={"password": PASSWORD})
+    assert "Max-Age=2592000" in response.headers["set-cookie"]
+    cookie = client.cookies.get("patterna_session")
+    assert client.delete("/api/session").status_code == 204
+    assert (
+        client.get(
+            "/api/workspace", headers={"Cookie": f"patterna_session={cookie}"}
+        ).status_code
+        == 401
+    )
+
+
+@pytest.mark.parametrize("value", ["bad", "0", "91"])
+def test_invalid_session_duration_fails_cleanly(client, monkeypatch, value):
+    monkeypatch.setenv("PATTERNA_SESSION_DAYS", value)
+    assert client.post("/api/session", json={"password": PASSWORD}).status_code == 503
+
+
+def test_session_duration_is_configurable(client, monkeypatch):
+    monkeypatch.setenv("PATTERNA_SESSION_DAYS", "14")
+    response = client.post("/api/session", json={"password": PASSWORD})
+    assert "Max-Age=1209600" in response.headers["set-cookie"]
+
+
+def test_manual_status_dates_preserve_unknown_history_and_noop_retries(client):
+    login(client)
+    with owner_database() as db:
+        db.add(Progress(problem_id=1, status="Solved"))
+        db.commit()
+    original = client.patch(
+        "/api/problems/1/progress", json={"needsReview": True}
+    ).json()
+    assert original["firstSolvedAt"] is None and original["statusChangedAt"] is None
+    assert client.get("/api/problems/1/status-history").json() == []
+    client.patch("/api/problems/1/progress", json={"status": "Unsolved"})
+    solved = client.patch("/api/problems/1/progress", json={"status": "Solved"}).json()
+    assert solved["firstSolvedAt"] == solved["statusChangedAt"]
+    assert (
+        client.patch("/api/problems/1/progress", json={"status": "Solved"}).json()
+        == solved
+    )
+    history = client.get("/api/problems/1/status-history").json()
+    assert [(entry["fromStatus"], entry["toStatus"]) for entry in history] == [
+        ("Solved", "Unsolved"),
+        ("Unsolved", "Solved"),
+    ]
+    changed = client.patch(
+        "/api/problems/1/progress", json={"status": "In progress"}
+    ).json()
+    assert changed["firstSolvedAt"] == solved["firstSolvedAt"]
+    assert client.get("/api/workspace").json()["problems"][0]["history"] == []
+
+
+def test_light_workspace_excludes_solution_contents_and_lazy_route_is_private(client):
+    assert client.get("/api/problems/1/solutions").status_code == 401
+    saved_work(client)
+    assert (
+        client.get("/api/workspace?include_solutions=false").json()["solutions"] == []
+    )
+    # Old frontend clients remain compatible during deployment.
+    assert len(client.get("/api/workspace").json()["solutions"]) == 1
+    assert (
+        client.get("/api/problems/1/solutions").json()[0]["thoughts"]
+        == DRAFT["thoughts"]
+    )
+    assert client.get("/api/problems/999/solutions").status_code == 404
+
+
+def test_export_restore_round_trip_remaps_problem_ids_and_preserves_timestamps(client):
+    backup = saved_work(client)
+    assert set(backup) == {
+        "format",
+        "version",
+        "exportedAt",
+        "problems",
+        "progress",
+        "practices",
+        "solutions",
+        "statusChanges",
+    }
+    with owner_database() as db:
+        for model in [StatusChange, Solution, Practice, Progress, Problem]:
+            db.execute(delete(model))
+        db.add(
+            Problem(
+                id=77,
+                title="Renamed catalogue title",
+                difficulty="Easy",
+                category="Arrays & Hashing",
+                lc_slug=backup["problems"][0]["lcSlug"],
+                nc_slug="",
+                lists=["nc250"],
+                tags=[],
+            )
+        )
+        db.commit()
+    preview = client.post("/api/data/restore/preview", json=backup)
+    assert preview.status_code == 200, preview.text
+    assert all(
+        preview.json()[kind]["added"] == 1
+        for kind in ["progress", "practices", "solutions", "statusChanges"]
+    )
+    assert client.get("/api/problems/77/solutions").json() == []
+    restored = client.post("/api/data/restore", json=backup)
+    assert restored.status_code == 200 and restored.json()["applied"] is True
+    exported = client.get("/api/data/export").json()
+    for kind in ["progress", "practices", "solutions", "statusChanges"]:
+        assert exported[kind] == [{**entry, "problemId": 77} for entry in backup[kind]]
+    repeated = client.post("/api/data/restore", json=backup).json()
+    assert all(
+        repeated[kind]["added"] == 0 and repeated[kind]["unchanged"] == 1
+        for kind in ["progress", "practices", "solutions", "statusChanges"]
+    )
+
+
+def test_restore_keeps_conflicting_solutions_and_progress(client):
+    backup = saved_work(client)
+    solution = backup["solutions"][0]
+    path = f"/api/problems/1/solutions/{solution['id']}"
+    client.put(
+        path,
+        json={
+            **DRAFT,
+            "thoughts": "Newer personal work",
+            "version": solution["version"],
+        },
+    )
+    client.patch("/api/problems/1/progress", json={"status": "Unsolved"})
+    for endpoint in ["/api/data/restore/preview", "/api/data/restore"]:
+        result = client.post(endpoint, json=backup)
+        assert result.status_code == 200
+        assert result.json()["solutions"]["conflicts"] == 1
+        assert result.json()["progress"]["conflicts"] == 1
+    assert (
+        client.get("/api/problems/1/solutions").json()[0]["thoughts"]
+        == "Newer personal work"
+    )
+    assert client.get("/api/workspace").json()["problems"][0]["status"] == "Unsolved"
+
+
+def test_invalid_restore_is_atomic_and_missing_catalogue_is_reported(client):
+    backup = saved_work(client)
+    before = client.get("/api/workspace").json()
+    backup["practices"][0]["problemId"] = 999
+    assert client.post("/api/data/restore", json=backup).status_code == 422
+    assert client.get("/api/workspace").json() == before
+    backup["practices"][0]["problemId"] = 1
+    backup["problems"][0]["lcSlug"] = "unavailable-catalogue-problem"
+    result = client.post("/api/data/restore", json=backup).json()
+    assert result["solutions"]["unavailable"] == 1 and result["solutions"]["added"] == 0
+    assert client.get("/api/workspace").json() == before
+
+
+def test_backup_requires_its_version_and_unique_identities(client):
+    backup = saved_work(client)
+    backup["solutions"].append(backup["solutions"][0])
+    assert client.post("/api/data/restore", json=backup).status_code == 422
+    backup["solutions"].pop()
+    del backup["format"]
+    assert client.post("/api/data/restore/preview", json=backup).status_code == 422
+
+
+def test_export_preserves_saved_dates_after_a_clock_correction(client):
+    login(client)
+    with owner_database() as db:
+        db.add(
+            Practice(
+                id=uuid4(),
+                problem_id=1,
+                date=(datetime.now(UTC) + timedelta(days=1)).date(),
+            )
+        )
+        db.commit()
+    response = client.get("/api/data/export")
+    assert response.status_code == 200
+    assert client.post("/api/data/restore", json=response.json()).status_code == 200
+
+
+def test_backup_endpoints_require_owner_and_application_header(client):
+    assert client.get("/api/data/export").status_code == 401
+    assert client.get("/api/problems/1/status-history").status_code == 401
+    backup = saved_work(client)
+    assert (
+        client.post(
+            "/api/data/restore", headers={"X-Patterna-Request": ""}, json=backup
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/data/restore",
+            headers={"Content-Length": str(33 * 1024 * 1024)},
+            content="{}",
+        ).status_code
+        == 413
+    )
+
+
+def test_streamed_body_is_bounded_without_a_content_length():
+    limited = FastAPI()
+    limited.add_middleware(BodyLimitMiddleware, maximum=100)
+
+    @limited.post("/")
+    async def consume(request: Request):
+        return {"size": len(await request.body())}
+
+    with TestClient(limited) as browser:
+        assert (
+            browser.post("/", content=iter([b"x" * 60, b"y" * 60])).status_code == 413
+        )

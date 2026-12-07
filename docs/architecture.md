@@ -27,6 +27,29 @@ PostgreSQL stores canonical problems, status and review flags, individual practi
 
 The owner password is verified with Argon2. An HttpOnly, SameSite=Strict cookie carries a random session token, and PostgreSQL stores only its digest and expiry. Sign-out revokes the session. Browser writes also require an application request header.
 
+## Personal data and recovery
+
+`/api/workspace?include_solutions=false` returns the problem library without
+solution bodies. Task pages fetch `/api/problems/{id}/solutions` on demand;
+the legacy full workspace remains available for older clients.
+
+Manual status transitions are serialized per problem and recorded separately
+from practice. The new nullable dates do not backfill historical claims.
+
+`/api/data/export` reads a consistent snapshot of saved personal records.
+Restore matches source slugs to the destination catalogue, previews additions
+and conflicts, then inserts missing records transactionally. It never restores
+authentication data or overwrites current records. Requests are limited to
+32 MiB, including streamed bodies.
+
+Device drafts retain code, thoughts, stable save IDs and the saved version.
+They use same-origin browser storage, contain no authentication credentials,
+and are separate from the explicitly saved account data. Recovery checks the
+old version so a restored draft cannot silently replace a newer server save.
+
 ## Catalogue provenance
 
-Metadata comes from the saved Patterna NeetCode 250 catalogue. NeetCode 150 and Blind 75 memberships were matched using NeetCode's maintained public metadata. Counts are 250, 150 and 75 unique canonical tasks respectively. This fixture does not yet contain the AlgoExpert or full LeetCode catalogue.
+The bundled seed contains 250 canonical tasks and overlapping study lists.
+Operators can import additional permitted catalogue snapshots. Imported
+question text and source provenance remain separate from personal records;
+new imports must preserve existing identities and progress.

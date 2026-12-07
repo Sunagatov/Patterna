@@ -30,6 +30,60 @@ export function groupByTopic(problems: Problem[], list: LibraryListId) {
   return groups;
 }
 
+const unknownTopics = new Set([
+  "",
+  "unknown",
+  "unclassified",
+  "uncategorized",
+  "uncategorised",
+  "leetcode",
+  "leetcode catalogue",
+  "leetcode free",
+]);
+
+export function problemLabels(
+  problem: Problem,
+  list: LibraryListId = "all",
+): string[] {
+  const category = topicForList(problem, list).trim();
+  return [
+    ...new Set([
+      ...problem.tags.filter(
+        (tag) => !unknownTopics.has(tag.trim().toLowerCase()),
+      ),
+      ...(unknownTopics.has(category.toLowerCase()) ? [] : [category]),
+    ]),
+  ];
+}
+
+export function classificationCoverage(
+  problems: Problem[],
+  list: LibraryListId,
+) {
+  const classified = problems.filter(
+    (problem) => problemLabels(problem, list).length > 0,
+  ).length;
+  return {
+    classified,
+    unclassified: problems.length - classified,
+    total: problems.length,
+  };
+}
+
+export type PracticeQueue = "review" | "unsolved";
+export function practiceQueue(
+  problems: Problem[],
+  mode: PracticeQueue,
+): Problem[] {
+  return problems
+    .filter((problem) =>
+      mode === "review" ? problem.needsReview : problem.status === "Unsolved",
+    )
+    .sort(
+      (a, b) => lastPractised(a).localeCompare(lastPractised(b)) || a.id - b.id,
+    );
+}
+
 export function matchesFilters(
   problem: Problem,
   search: string,
@@ -52,8 +106,11 @@ export function matchesFilters(
   if (filters.statuses.length && !filters.statuses.includes(problem.status))
     return false;
   if (filters.needsReview && !problem.needsReview) return false;
+  const labels = problemLabels(problem, list);
+  if (filters.classification === "classified" && !labels.length) return false;
+  if (filters.classification === "unclassified" && labels.length) return false;
   if (filters.labels.length) {
-    const match = (label: string) => problem.tags.includes(label);
+    const match = (label: string) => labels.includes(label);
     if (
       !(filters.labelMatch === "all"
         ? filters.labels.every(match)
@@ -77,7 +134,8 @@ export function filterCount(filters: LibraryFilters): number {
     filters.statuses.length +
     filters.labels.length +
     filters.platforms.length +
-    Number(filters.needsReview)
+    Number(filters.needsReview) +
+    Number(Boolean(filters.classification && filters.classification !== "all"))
   );
 }
 
@@ -97,6 +155,17 @@ export function sortProblems(problems: Problem[], sort: SortOrder): Problem[] {
   };
   return [...problems].sort((a, b) => {
     switch (sort) {
+      case "first-solved":
+      case "first-solved-desc": {
+        if (!a.firstSolvedAt || !b.firstSolvedAt)
+          return (
+            Number(!a.firstSolvedAt) - Number(!b.firstSolvedAt) || a.id - b.id
+          );
+        return (
+          (sort === "first-solved" ? 1 : -1) *
+            a.firstSolvedAt.localeCompare(b.firstSolvedAt) || a.id - b.id
+        );
+      }
       case "difficulty":
         return rank[a.difficulty] - rank[b.difficulty] || a.id - b.id;
       case "difficulty-desc":

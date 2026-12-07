@@ -175,7 +175,8 @@ def import_study_plans(db: Session, snapshot: StudyPlans, *, check_only: bool):
             candidates,
             key=lambda source: (
                 VERIFICATION_RANK[source[1].verification],
-                existing is not None and source[0].document_url == existing.document_url,
+                existing is not None
+                and source[0].document_url == existing.document_url,
             ),
         )
         if (

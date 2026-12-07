@@ -169,12 +169,18 @@ def test_question_import_uses_stable_slug_and_prefers_neetcode(client):
         updated_question = neetcode.question.model_copy(
             update={"description": ["Corrected NeetCode wording"]}
         )
-        for verification, question in (("partial", updated_question), ("blocked", None)):
+        for verification, question in (
+            ("partial", updated_question),
+            ("blocked", None),
+        ):
             weaker = neetcode.model_copy(
                 update={"verification": verification, "question": question}
             )
             update = catalogue.model_copy(
-                update={"document_revision": verification, "details": [weaker, leetcode]}
+                update={
+                    "document_revision": verification,
+                    "details": [weaker, leetcode],
+                }
             )
             assert import_details(db, update, check_only=False) == {
                 ("leetcode", "verified"): 1
@@ -335,7 +341,10 @@ def test_study_plan_refreshes_question_from_the_same_document(client):
         "problems": [
             {
                 **record,
-                "question": {**record["question"], "description": ["Corrected wording"]},
+                "question": {
+                    **record["question"],
+                    "description": ["Corrected wording"],
+                },
             }
         ],
     }
@@ -419,10 +428,9 @@ def test_progress_and_practices_are_independent_and_retryable(client):
     login(client)
     progress = "/api/problems/1/progress"
     assert client.patch(progress, json={"status": "Solved"}).status_code == 200
-    assert client.patch(progress, json={"needsReview": True}).json() == {
-        "status": "Solved",
-        "needsReview": True,
-    }
+    changed = client.patch(progress, json={"needsReview": True}).json()
+    assert changed["status"] == "Solved" and changed["needsReview"] is True
+    assert changed["firstSolvedAt"] and changed["statusChangedAt"]
     entry = {"id": str(uuid4()), "date": "2026-11-01"}
     path = f"/api/problems/1/practices/{entry['id']}"
     assert client.put(path, json=entry).status_code == 200
@@ -530,7 +538,9 @@ def test_solution_text_limit_identifies_the_field(client, field):
     assert saved.json()[field] == at_limit
 
 
-@pytest.mark.parametrize("thoughts", ["1. \n2. ", "```python\n```", "```text\r\n  \r\n```"])
+@pytest.mark.parametrize(
+    "thoughts", ["1. \n2. ", "```python\n```", "```text\r\n  \r\n```"]
+)
 def test_solution_write_requires_visible_content(client, thoughts):
     login(client)
     path = f"/api/problems/1/solutions/{uuid4()}"
@@ -555,7 +565,12 @@ def test_legacy_placeholder_solution_remains_readable_and_editable(client):
     }
     response = client.post(
         "/api/browser-import",
-        json={"id": str(uuid4()), "progress": [], "practices": [], "solutions": [solution]},
+        json={
+            "id": str(uuid4()),
+            "progress": [],
+            "practices": [],
+            "solutions": [solution],
+        },
     )
     assert response.status_code == 200
     assert client.get("/api/workspace").json()["solutions"][0]["thoughts"] == "1. "

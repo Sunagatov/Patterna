@@ -146,6 +146,8 @@ export function LibraryToolbar({
           <option value="practice">Least practised</option>
           <option value="recent">Last practised: Newest</option>
           <option value="oldest">Last practised: Oldest</option>
+          <option value="first-solved">First solved: Oldest</option>
+          <option value="first-solved-desc">First solved: Newest</option>
         </select>
         <Icon name="chevronDown" />
       </div>
@@ -228,6 +230,13 @@ export function ActiveFilters({
       ) : null}
       {filters.labels.length > 1 ? (
         <span className="match-caption">Match {filters.labelMatch} labels</span>
+      ) : null}
+      {filters.classification && filters.classification !== "all" ? (
+        <span className="filter-chip">
+          {filters.classification === "unclassified"
+            ? "Unclassified"
+            : "With topic information"}
+        </span>
       ) : null}
     </div>
   );

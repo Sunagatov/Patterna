@@ -2,6 +2,8 @@
 
 A personal algorithm problem library and practice tracker for LeetCode, NeetCode and AlgoExpert.
 
+Open-source, self-hosted software for a single owner. Use `development` for the current application.
+
 ## Current implementation
 
 The library has list selection, collection progress, search, combined filters, sorting, topic accordions, manual practice history, independent task statuses and review flags. Light/dark theme and default-list preferences stay in the browser.
@@ -41,3 +43,18 @@ Production frontend assets are written to `frontend/dist/`.
 See `docs/requirements.md` and `docs/architecture.md` for the current scope and API boundary.
 
 For a new chat or contributor, start with [the handoff](docs/handoff.md).
+
+
+## Daily practice and recovery
+
+- **Practise next** suggests review or unsolved problems within your current list and filters.
+- **Topic information** shows catalogue classification coverage, with an Unclassified filter.
+- Task practice history includes future manual status changes and the first known solved date.
+- Unfinished code and thoughts can be recovered from a device draft after reload. Explicit Save solution still controls saved work. Device storage can be unavailable or cleared by the browser; save important work to your account.
+- **Your data** exports a personal JSON backup and previews restores. Restore adds missing records and preserves existing conflicts. Keep exports private; device drafts and credentials are excluded. A destination installation needs the corresponding problem identities in its catalogue.
+- Solution contents load when you open a problem.
+- New sign-ins last 30 days by default; `PATTERNA_SESSION_DAYS` accepts 1–90. Existing sessions keep their original expiry.
+
+The automated checks test frontend behaviour/builds, PostgreSQL API behaviour,
+migrations and the generated API contract. All CI credentials belong only to
+its disposable local database. No production access is required.

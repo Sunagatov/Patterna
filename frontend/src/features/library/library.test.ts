@@ -44,7 +44,7 @@ describe("library behaviour", () => {
     ).toBe(false);
     expect(
       matchesFilters(
-        { ...problem, status: "Unsolved", tags: ["Trees"] },
+        { ...problem, category: "Trees", status: "Unsolved", tags: ["Trees"] },
         "",
         mutableFilters,
       ),

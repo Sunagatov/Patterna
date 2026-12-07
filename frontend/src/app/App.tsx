@@ -19,7 +19,10 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController();
     api
-      .GET("/api/workspace", { signal: controller.signal })
+      .GET("/api/workspace", {
+        signal: controller.signal,
+        params: { query: { include_solutions: false } },
+      })
       .then(({ data }) => {
         if (!controller.signal.aborted && data) setWorkspace(data);
       })
@@ -181,6 +184,7 @@ function WorkspaceApp({
                   rememberBrowserImport(payload.id);
                   const { data } = await api.POST("/api/browser-import", {
                     body: payload,
+                    params: { query: { include_solutions: false } },
                   });
                   if (!data) throw new Error("Missing import result");
                   library.replaceProblems(data.problems);
@@ -209,7 +213,18 @@ function WorkspaceApp({
           ) : null}
         </div>
       ) : null}
-      <LibraryPage library={library} active={!detailRoute} />
+      <LibraryPage
+        library={library}
+        active={!detailRoute}
+        onRestored={async () => {
+          const { data } = await api.GET("/api/workspace", {
+            params: { query: { include_solutions: false } },
+          });
+          if (!data) throw new Error("Missing restored workspace");
+          library.replaceProblems(data.problems);
+          solutions.replaceEntries([]);
+        }}
+      />
       {problem ? (
         <TaskPage
           key={problem.id}

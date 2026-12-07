@@ -19,7 +19,7 @@ from .schemas import Login
 router = APIRouter(prefix="/api/session", tags=["session"])
 DB = Annotated[Session, Depends(database)]
 COOKIE = "patterna_session"
-LIFETIME = timedelta(days=7)
+DEFAULT_SESSION_DAYS = 30
 hasher = PasswordHasher()
 login_lock = Lock()
 failed_attempts: list[float] = []
@@ -40,6 +40,15 @@ def require_owner(db: DB, patterna_session: Annotated[str | None, Cookie()] = No
 
 @router.post("", status_code=204)
 def login(body: Login, response: Response, db: DB):
+    try:
+        days = int(os.environ.get("PATTERNA_SESSION_DAYS", str(DEFAULT_SESSION_DAYS)))
+        if not 1 <= days <= 90:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(
+            503, "The session lifetime is not configured correctly"
+        ) from None
+    lifetime = timedelta(days=days)
     password_hash = os.environ.get("PATTERNA_PASSWORD_HASH")
     if not password_hash:
         raise HTTPException(503, "The owner password has not been configured")
@@ -64,14 +73,14 @@ def login(body: Login, response: Response, db: DB):
         failed_attempts.clear()
 
     token = secrets.token_urlsafe(32)
-    expires_at = datetime.now(UTC) + LIFETIME
+    expires_at = datetime.now(UTC) + lifetime
     db.execute(delete(OwnerSession).where(OwnerSession.expires_at <= datetime.now(UTC)))
     db.add(OwnerSession(digest=digest(token), expires_at=expires_at))
     db.commit()
     response.set_cookie(
         COOKIE,
         token,
-        max_age=int(LIFETIME.total_seconds()),
+        max_age=int(lifetime.total_seconds()),
         path="/api",
         httponly=True,
         samesite="strict",

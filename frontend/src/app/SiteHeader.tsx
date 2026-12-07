@@ -65,8 +65,8 @@ export function LibraryHeader({
         >
           <Icon name={theme === "light" ? "moon" : "sun"} />
         </button>
-        <span className="avatar" aria-label="Zufar">
-          ZS
+        <span className="avatar" aria-label="Owner">
+          You
         </span>
         <button className="button sign-out" onClick={onSignOut}>
           Sign out

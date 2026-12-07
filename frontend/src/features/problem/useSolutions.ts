@@ -1,22 +1,63 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { ApiSolution } from "../../api/client";
 import type { SolutionDraft } from "./solutions";
 
 export function useSolutions(initial: ApiSolution[]) {
   const [entries, setEntries] = useState(initial);
+  const loadedRef = useRef(new Set(initial.map((entry) => entry.problemId)));
+  const pending = useRef(new Set<number>());
+  const [loaded, setLoaded] = useState(new Set(loadedRef.current));
+  const [errors, setErrors] = useState<Record<number, string>>({});
+  const load = useCallback(async (problemId: number) => {
+    if (loadedRef.current.has(problemId) || pending.current.has(problemId))
+      return;
+    pending.current.add(problemId);
+    setErrors((current) => ({ ...current, [problemId]: "" }));
+    try {
+      const { data } = await api.GET("/api/problems/{problem_id}/solutions", {
+        params: { path: { problem_id: problemId } },
+      });
+      if (!data) throw new Error("Missing solutions");
+      setEntries((current) => [
+        ...current.filter((entry) => entry.problemId !== problemId),
+        ...data,
+      ]);
+      loadedRef.current.add(problemId);
+      setLoaded(new Set(loadedRef.current));
+    } catch (failure) {
+      setErrors((current) => ({
+        ...current,
+        [problemId]: errorMessage(failure),
+      }));
+    } finally {
+      pending.current.delete(problemId);
+    }
+  }, []);
 
   return {
     entries,
-    replaceEntries: setEntries,
-    save: async (problemId: number, id: string, draft: SolutionDraft) => {
+    load,
+    loaded,
+    errors,
+    replaceEntries: (next: ApiSolution[]) => {
+      setEntries(next);
+      loadedRef.current = new Set(next.map((entry) => entry.problemId));
+      setLoaded(new Set(loadedRef.current));
+    },
+    save: async (
+      problemId: number,
+      id: string,
+      draft: SolutionDraft,
+      baseVersion?: number,
+    ) => {
       const existing = entries.find((entry) => entry.id === id);
       try {
         const { data } = await api.PUT(
           "/api/problems/{problem_id}/solutions/{solution_id}",
           {
             params: { path: { problem_id: problemId, solution_id: id } },
-            body: { ...draft, version: existing?.version ?? 0 },
+            body: { ...draft, version: baseVersion ?? existing?.version ?? 0 },
           },
         );
         if (!data) throw new Error("Missing saved solution");

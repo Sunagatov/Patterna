@@ -1,14 +1,22 @@
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from .auth import DB, require_owner
-from .models import BrowserImport, Practice, Problem, ProblemDetail, Progress, Solution
+from .models import (
+    BrowserImport,
+    Practice,
+    Problem,
+    ProblemDetail,
+    Progress,
+    Solution,
+    StatusChange,
+)
 from .schemas import (
     ImportPayload,
     PracticeEntry,
@@ -19,6 +27,7 @@ from .schemas import (
     ProgressView,
     SolutionView,
     SolutionWrite,
+    StatusChangeView,
     Workspace,
 )
 
@@ -27,7 +36,7 @@ router = APIRouter(
 )
 
 
-def snapshot(db: DB) -> Workspace:
+def snapshot(db: DB, include_solutions: bool = True) -> Workspace:
     rows = db.execute(
         select(Problem, Progress).outerjoin(Progress).order_by(Problem.id)
     )
@@ -47,22 +56,55 @@ def snapshot(db: DB) -> Workspace:
             tags=problem.tags,
             status=progress.status if progress else "Not started",
             needs_review=progress.needs_review if progress else False,
+            first_solved_at=progress.first_solved_at if progress else None,
+            status_changed_at=progress.status_changed_at if progress else None,
             history=practices[problem.id],
         )
         for problem, progress in rows
     ]
-    solutions = [
-        SolutionView.model_validate(solution)
-        for solution in db.scalars(
-            select(Solution).order_by(Solution.created_at, Solution.id)
-        )
-    ]
+    solutions = (
+        [
+            SolutionView.model_validate(solution)
+            for solution in db.scalars(
+                select(Solution).order_by(Solution.created_at, Solution.id)
+            )
+        ]
+        if include_solutions
+        else []
+    )
     return Workspace(problems=problems, solutions=solutions)
 
 
 @router.get("/workspace")
-def get_workspace(db: DB) -> Workspace:
-    return snapshot(db)
+def get_workspace(db: DB, include_solutions: bool = True) -> Workspace:
+    # Older clients retain their response contract during a rolling release.
+    return snapshot(db, include_solutions)
+
+
+@router.get("/problems/{problem_id}/solutions")
+def get_solutions(problem_id: int, db: DB) -> list[SolutionView]:
+    require_problem(db, problem_id)
+    return [
+        SolutionView.model_validate(row)
+        for row in db.scalars(
+            select(Solution)
+            .where(Solution.problem_id == problem_id)
+            .order_by(Solution.created_at, Solution.id)
+        )
+    ]
+
+
+@router.get("/problems/{problem_id}/status-history")
+def get_status_history(problem_id: int, db: DB) -> list[StatusChangeView]:
+    require_problem(db, problem_id)
+    return [
+        StatusChangeView.model_validate(row)
+        for row in db.scalars(
+            select(StatusChange)
+            .where(StatusChange.problem_id == problem_id)
+            .order_by(StatusChange.changed_at, StatusChange.id)
+        )
+    ]
 
 
 def require_problem(db: DB, problem_id: int):
@@ -83,13 +125,27 @@ def get_question(problem_id: int, db: DB) -> ProblemQuestion | None:
 @router.patch("/problems/{problem_id}/progress")
 def change_progress(problem_id: int, body: ProgressPatch, db: DB) -> ProgressView:
     require_problem(db, problem_id)
-    values = body.model_dump(exclude_none=True)
+    db.execute(insert(Progress).values(problem_id=problem_id).on_conflict_do_nothing())
     row = db.scalars(
-        insert(Progress)
-        .values(problem_id=problem_id, **values)
-        .on_conflict_do_update(index_elements=[Progress.problem_id], set_=values)
-        .returning(Progress)
+        select(Progress).where(Progress.problem_id == problem_id).with_for_update()
     ).one()
+    if body.status is not None and body.status != row.status:
+        now = datetime.now(UTC)
+        db.add(
+            StatusChange(
+                id=uuid4(),
+                problem_id=problem_id,
+                from_status=row.status,
+                to_status=body.status,
+                changed_at=now,
+            )
+        )
+        row.status = body.status
+        row.status_changed_at = now
+        if body.status == "Solved" and row.first_solved_at is None:
+            row.first_solved_at = now
+    if body.needs_review is not None:
+        row.needs_review = body.needs_review
     result = ProgressView.model_validate(row)
     db.commit()
     return result
@@ -201,7 +257,9 @@ def delete_solution(
 
 
 @router.post("/browser-import")
-def import_browser_data(body: ImportPayload, db: DB) -> Workspace:
+def import_browser_data(
+    body: ImportPayload, db: DB, include_solutions: bool = True
+) -> Workspace:
     claimed = db.scalar(
         insert(BrowserImport)
         .values(id=body.id)
@@ -209,7 +267,7 @@ def import_browser_data(body: ImportPayload, db: DB) -> Workspace:
         .returning(BrowserImport.id)
     )
     if claimed is None:
-        return snapshot(db)
+        return snapshot(db, include_solutions)
 
     problem_ids = set(db.scalars(select(Problem.id)))
     if any(
@@ -240,4 +298,4 @@ def import_browser_data(body: ImportPayload, db: DB) -> Workspace:
         for entry in unique.values():
             db.execute(statement.values(**entry.model_dump(exclude_none=True)))
     db.commit()
-    return snapshot(db)
+    return snapshot(db, include_solutions)
