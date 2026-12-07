@@ -11,9 +11,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "check": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "format": "prettier --write src index.html vite.config.ts tsconfig.json"
+    "test": "vitest run src",
+    "test:watch": "vitest src",
+    "format": "prettier --write src index.html vite.config.ts tsconfig.json",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@scalar/kotlin-fmt": "0.5.0",
@@ -32,6 +33,7 @@
     "refractor": "5.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

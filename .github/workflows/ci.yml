@@ -48,6 +48,8 @@ jobs:
     env:
       PATTERNA_TEST_DATABASE_URL: postgresql+psycopg://patterna:ci-only-password@127.0.0.1:5432/patterna
       PATTERNA_DATABASE_URL: postgresql+psycopg://patterna:ci-only-password@127.0.0.1:5432/patterna
+      PATTERNA_SECURE_COOKIE: 'false'
+      PATTERNA_BROWSER_FIXTURE: '1'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -78,5 +80,21 @@ jobs:
           cd backend
           uv run python export_openapi.py
           cd ..
-          npm --prefix frontend exec --yes --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 -- openapi-typescript backend/openapi.json -o frontend/src/api/schema.d.ts
+          npm --prefix frontend exec --yes \
+            --package=typescript@5.9.3 --package=openapi-typescript@7.13.0 -- \
+            openapi-typescript backend/openapi.json -o frontend/src/api/schema.d.ts
           git diff --exit-code -- backend/openapi.json frontend/src/api/schema.d.ts
+      - name: Prepare disposable browser-test data
+        working-directory: backend
+        run: |
+          uv run python -m tests.browser_fixture
+          uv run python - <<'PY' >> "$GITHUB_ENV"
+          from argon2 import PasswordHasher
+          print("PATTERNA_PASSWORD_HASH=" + PasswordHasher().hash("browser-only-password"))
+          PY
+      - name: Check real desktop and phone user flows
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:browser

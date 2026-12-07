@@ -59,3 +59,8 @@ The single owner signs in with a password. The API persists catalogue metadata, 
 - Load solution contents per problem on demand. The lightweight library response excludes all solution bodies. Keep legacy API response support during rolling upgrades.
 - Owner sessions default to 30 days; the duration is configurable from 1 to 90 days. Logout revokes the server session. Existing sessions retain their original expiry.
 - The default development branch contains this application and runs frontend and PostgreSQL API checks on changes.
+
+On phones, open the Solutions pane when a device draft needs recovery so its
+recovery dialog is visible. Unavailable device storage must warn without
+blocking editing or explicit account saves. Desktop and phone browser checks
+exercise these behaviours in CI against disposable test data.

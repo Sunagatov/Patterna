@@ -9,3 +9,5 @@
 !.env.example
 **/__pycache__/
 **/.venv/
+**/test-results/
+**/playwright-report/

@@ -15,6 +15,7 @@ import { SolutionWorkspace } from "./SolutionWorkspace";
 import type { SolutionsController } from "./useSolutions";
 import "./task-page.css";
 import { StatusHistory } from "./StatusHistory";
+import { readDraft } from "./drafts";
 
 interface Props {
   problem: Problem;
@@ -34,9 +35,13 @@ export function TaskPage({
   onDirtyChange,
 }: Props) {
   const [leftTab, setLeftTab] = useState<"question" | "practice">("question");
-  const [mobilePane, setMobilePane] = useState<"problem" | "solutions">(
-    "problem",
-  );
+  const [mobilePane, setMobilePane] = useState<"problem" | "solutions">(() => {
+    try {
+      return readDraft(localStorage, problem.id) ? "solutions" : "problem";
+    } catch {
+      return "solutions";
+    }
+  });
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [progressError, setProgressError] = useState("");
   const [split, setSplit] = useState(44);

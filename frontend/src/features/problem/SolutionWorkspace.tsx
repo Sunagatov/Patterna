@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { readDraft, writeDraft, discardDraft } from "./drafts";
+import {
+  readDraft,
+  writeDraft,
+  discardDraft,
+  DraftStorageUnavailable,
+} from "./drafts";
 import type { RecoveredDraft } from "./drafts";
 import { Icon } from "../../shared/ui/Icon";
 import { CodeEditor, codeLanguages } from "./CodeEditor";
@@ -43,18 +48,26 @@ export function SolutionWorkspace({
   const [recovery, setRecovery] = useState<{
     entry: RecoveredDraft | null;
     damaged: boolean;
+    unavailable?: boolean;
   }>(() => {
     try {
       return { entry: readDraft(localStorage, problemId), damaged: false };
-    } catch {
-      return { entry: null, damaged: true };
+    } catch (failure) {
+      const unavailable =
+        failure instanceof DraftStorageUnavailable ||
+        (failure instanceof DOMException && failure.name === "SecurityError");
+      return { entry: null, damaged: !unavailable, unavailable };
     }
   });
   const [recoveryOpen, setRecoveryOpen] = useState(
     Boolean(recovery.entry || recovery.damaged),
   );
   const [baseVersion, setBaseVersion] = useState<number | undefined>();
-  const [storageError, setStorageError] = useState("");
+  const [storageError, setStorageError] = useState(
+    recovery.unavailable
+      ? "Device draft protection is unavailable. You can still edit and save your solution."
+      : "",
+  );
   const [deviceSaved, setDeviceSaved] = useState(false);
   const persistenceActive = useRef(false);
   const writerId = useRef(crypto.randomUUID());
@@ -65,7 +78,12 @@ export function SolutionWorkspace({
   const dirty =
     JSON.stringify(draft) !==
     JSON.stringify(selected ? solutionContent(selected) : emptySolution());
-  const canSave = !busy && !formatting && (!selected || dirty);
+  const canSave =
+    !busy &&
+    !formatting &&
+    !recovery.entry &&
+    !recovery.damaged &&
+    (!selected || dirty);
   const feedback =
     notice &&
     {
@@ -151,6 +169,8 @@ export function SolutionWorkspace({
       setStorageError(
         "Device storage is unavailable. The existing draft was kept.",
       );
+      setRecovery({ entry: null, damaged: false });
+      setRecoveryOpen(false);
     }
   }
 
