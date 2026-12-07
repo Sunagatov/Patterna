@@ -6,7 +6,7 @@ Private, single-user algorithm practice tracker. Read `docs/requirements.md` for
 
 - `frontend/`: React, TypeScript and Vite application, with a typed same-origin API client.
 - `backend/`: Python/FastAPI, SQLAlchemy, PostgreSQL and Alembic.
-- `docs/`: current project requirements and architecture; do not restore inherited Memora content.
+- `docs/`: current project requirements and architecture.
 
 ## Working rules
 

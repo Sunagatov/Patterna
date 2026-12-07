@@ -57,7 +57,7 @@ export function FilterDialog({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(filters);
-  const difficulties: Difficulty[] = ["Easy", "Medium", "Hard"];
+  const difficulties: Difficulty[] = ["Easy", "Medium", "Hard", "Very Hard"];
   const platforms: Platform[] = ["LeetCode", "NeetCode", "AlgoExpert"];
 
   return (
@@ -75,6 +75,23 @@ export function FilterDialog({
         }}
       >
         <div className="filter-body">
+          <label>
+            Topic coverage
+            <select
+              value={draft.classification ?? "all"}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  classification: event.target
+                    .value as LibraryFilters["classification"],
+                })
+              }
+            >
+              <option value="all">All problems</option>
+              <option value="classified">With topic information</option>
+              <option value="unclassified">Unclassified</option>
+            </select>
+          </label>
           <CheckboxGroup
             title="Difficulty"
             values={difficulties}

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { SiteHeader } from "../../app/SiteHeader";
 import type { Theme } from "../../app/useTheme";
@@ -14,6 +14,7 @@ import { ProblemContent } from "./ProblemContent";
 import { SolutionWorkspace } from "./SolutionWorkspace";
 import type { SolutionsController } from "./useSolutions";
 import "./task-page.css";
+import { StatusHistory } from "./StatusHistory";
 
 interface Props {
   problem: Problem;
@@ -21,7 +22,7 @@ interface Props {
   solutions: SolutionsController;
   theme: Theme;
   onTheme: () => void;
-  onDirtyChange: (dirty: boolean) => void;
+  onDirtyChange: (dirty: boolean, discard?: () => void) => void;
 }
 
 export function TaskPage({
@@ -41,6 +42,10 @@ export function TaskPage({
   const [split, setSplit] = useState(44);
   const practicePending = library.isPracticePending(problem.id);
   const panels = useRef<HTMLDivElement>(null);
+  const loadSolutions = solutions.load;
+  useEffect(() => {
+    void loadSolutions(problem.id);
+  }, [problem.id, loadSolutions]);
   function resize(clientX: number) {
     if (!panels.current) return;
     const bounds = panels.current.getBoundingClientRect();
@@ -152,12 +157,15 @@ export function TaskPage({
               {leftTab === "question" ? (
                 <ProblemContent key={problem.id} problem={problem} />
               ) : (
-                <PracticeContent
-                  problem={problem}
-                  busy={practicePending}
-                  onLog={library.logPractice}
-                  onDelete={library.deletePractice}
-                />
+                <>
+                  <PracticeContent
+                    problem={problem}
+                    busy={practicePending}
+                    onLog={library.logPractice}
+                    onDelete={library.deletePractice}
+                  />
+                  <StatusHistory problem={problem} />
+                </>
               )}
             </div>
           </section>
@@ -192,12 +200,33 @@ export function TaskPage({
           >
             <span />
           </div>
-          <SolutionWorkspace
-            key={problem.id}
-            problemId={problem.id}
-            solutions={solutions}
-            onDirtyChange={onDirtyChange}
-          />
+          {solutions.loaded.has(problem.id) ? (
+            <SolutionWorkspace
+              key={problem.id}
+              problemId={problem.id}
+              solutions={solutions}
+              onDirtyChange={onDirtyChange}
+            />
+          ) : (
+            <section
+              className="solution-pane solution-loading"
+              aria-label="Solutions"
+            >
+              {solutions.errors[problem.id] ? (
+                <>
+                  <p role="alert">{solutions.errors[problem.id]}</p>
+                  <button
+                    className="button"
+                    onClick={() => void solutions.load(problem.id)}
+                  >
+                    Retry solutions
+                  </button>
+                </>
+              ) : (
+                <p role="status">Loading solutions…</p>
+              )}
+            </section>
+          )}
         </div>
         {practiceOpen ? (
           <PracticeDialog

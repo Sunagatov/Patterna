@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { readDraft, writeDraft, discardDraft } from "./drafts";
+import { emptySolution } from "./solutions";
+
+function storage() {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  } as Storage;
+}
+const draft = {
+  solutionId: null,
+  newId: "a1b2c3d4-0000-4000-8000-000000000001",
+  writerId: "a1b2c3d4-0000-4000-8000-000000000002",
+  baseVersion: 0,
+  savedAt: "2026-12-07T12:00:00Z",
+  draft: {
+    ...emptySolution(),
+    code: "λ 😀\nreturn 1",
+    thoughts: "Keep these thoughts",
+  },
+};
+
+describe("recoverable device drafts", () => {
+  it("preserves code, thoughts and stable creation identity across reloads", () => {
+    const device = storage();
+    writeDraft(device, 1, draft);
+    expect(readDraft(device, 1)).toEqual(draft);
+    expect(readDraft(device, 2)).toBeNull();
+  });
+  it("protects another tab's newer draft", () => {
+    const device = storage();
+    writeDraft(device, 1, draft);
+    const other = {
+      ...draft,
+      writerId: "a1b2c3d4-0000-4000-8000-000000000003",
+    };
+    expect(() => writeDraft(device, 1, other)).toThrow();
+    writeDraft(device, 1, other, draft.writerId);
+    discardDraft(device, 1, draft.writerId);
+    expect(readDraft(device, 1)).toEqual(other);
+    discardDraft(device, 1, other.writerId);
+    expect(readDraft(device, 1)).toBeNull();
+  });
+  it("leaves damaged data untouched and reports storage failures", () => {
+    const device = storage();
+    device.setItem("patterna.solution-draft.v1.1", "damaged");
+    expect(() => readDraft(device, 1)).toThrow();
+    expect(device.getItem("patterna.solution-draft.v1.1")).toBe("damaged");
+    const full = {
+      ...device,
+      setItem: () => {
+        throw new Error("full");
+      },
+    } as Storage;
+    expect(() => writeDraft(full, 2, draft)).toThrow();
+  });
+  it("retains the old saved version for safe conflict checks", () => {
+    const device = storage();
+    const saved = { ...draft, solutionId: draft.newId, baseVersion: 4 };
+    writeDraft(device, 1, saved);
+    expect(readDraft(device, 1)?.baseVersion).toBe(4);
+  });
+});

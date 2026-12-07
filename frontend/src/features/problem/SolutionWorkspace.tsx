@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { readDraft, writeDraft, discardDraft } from "./drafts";
+import type { RecoveredDraft } from "./drafts";
 import { Icon } from "../../shared/ui/Icon";
 import { CodeEditor, codeLanguages } from "./CodeEditor";
 import type { FormatRequest, FormatResult } from "./formatCode.worker";
@@ -6,11 +8,12 @@ import { ThoughtsEditor } from "./ThoughtsEditor";
 import { emptySolution, solutionContent, validateSolution } from "./solutions";
 import type { SavedSolution, SolutionDraft } from "./solutions";
 import type { SolutionsController } from "./useSolutions";
+import { Dialog } from "../../shared/ui/Dialog";
 
 interface Props {
   problemId: number;
   solutions: SolutionsController;
-  onDirtyChange: (dirty: boolean) => void;
+  onDirtyChange: (dirty: boolean, discard?: () => void) => void;
 }
 
 export function SolutionWorkspace({
@@ -37,6 +40,25 @@ export function SolutionWorkspace({
   const busy = operation !== null;
   const deleting = operation === "delete";
   const newId = useRef<string | null>(null);
+  const [recovery, setRecovery] = useState<{
+    entry: RecoveredDraft | null;
+    damaged: boolean;
+  }>(() => {
+    try {
+      return { entry: readDraft(localStorage, problemId), damaged: false };
+    } catch {
+      return { entry: null, damaged: true };
+    }
+  });
+  const [recoveryOpen, setRecoveryOpen] = useState(
+    Boolean(recovery.entry || recovery.damaged),
+  );
+  const [baseVersion, setBaseVersion] = useState<number | undefined>();
+  const [storageError, setStorageError] = useState("");
+  const [deviceSaved, setDeviceSaved] = useState(false);
+  const persistenceActive = useRef(false);
+  const writerId = useRef(crypto.randomUUID());
+  const expectedDraftId = useRef(recovery.entry?.writerId);
   const formatWorker = useRef<Worker | null>(null);
   const formatLanguage = codeLanguages.get(draft.language);
   const selected = entries.find((entry) => entry.id === selectedId);
@@ -57,11 +79,95 @@ export function SolutionWorkspace({
     }[notice];
 
   useEffect(() => {
-    onDirtyChange(dirty);
+    onDirtyChange(dirty, () => {
+      persistenceActive.current = false;
+      try {
+        discardDraft(
+          localStorage,
+          problemId,
+          expectedDraftId.current ?? writerId.current,
+        );
+      } catch {
+        /* Keep inaccessible storage. */
+      }
+    });
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
 
   useEffect(() => () => formatWorker.current?.terminate(), []);
+
+  function persist(value: SolutionDraft) {
+    if (!persistenceActive.current) return;
+    try {
+      const id = (newId.current ??= crypto.randomUUID());
+      writeDraft(
+        localStorage,
+        problemId,
+        {
+          draft: value,
+          solutionId: selectedId,
+          newId: id,
+          writerId: writerId.current,
+          baseVersion: baseVersion ?? selected?.version ?? 0,
+          savedAt: new Date().toISOString(),
+        },
+        expectedDraftId.current,
+      );
+      expectedDraftId.current = writerId.current;
+      setDeviceSaved(true);
+      setStorageError("");
+    } catch {
+      setDeviceSaved(false);
+      setStorageError(
+        "Could not protect this draft on this device. Storage may be full or another tab may have a draft. Save or copy your work before leaving.",
+      );
+    }
+  }
+
+  useEffect(() => {
+    if (!persistenceActive.current) return;
+    if (dirty) persist(draft);
+    else {
+      try {
+        discardDraft(
+          localStorage,
+          problemId,
+          expectedDraftId.current ?? writerId.current,
+        );
+        setDeviceSaved(false);
+      } catch {
+        setStorageError("Could not clear the device draft.");
+      }
+    }
+  }, [draft, dirty, selected?.version, baseVersion]);
+
+  function clearRecovery() {
+    try {
+      discardDraft(localStorage, problemId, recovery.entry?.writerId);
+      setRecovery({ entry: null, damaged: false });
+      setRecoveryOpen(false);
+      setStorageError("");
+    } catch {
+      setStorageError(
+        "Device storage is unavailable. The existing draft was kept.",
+      );
+    }
+  }
+
+  function restoreRecovery() {
+    const entry = recovery.entry;
+    if (!entry) return;
+    newId.current = entry.newId;
+    expectedDraftId.current = entry.writerId;
+    persistenceActive.current = true;
+    setSelectedId(entry.solutionId);
+    setBaseVersion(entry.baseVersion);
+    setDraft(entry.draft);
+    setRecovery({ entry: null, damaged: false });
+    setRecoveryOpen(false);
+    setNotice(null);
+    setError("");
+  }
 
   function stopFormatting() {
     if (!formatWorker.current) return;
@@ -71,9 +177,16 @@ export function SolutionWorkspace({
   }
 
   function update(change: Partial<SolutionDraft>) {
+    if (recovery.entry || recovery.damaged) {
+      setRecoveryOpen(true);
+      return;
+    }
     if (change.code !== undefined || change.language !== undefined)
       stopFormatting();
-    setDraft((current) => ({ ...current, ...change }));
+    const next = { ...draft, ...change };
+    persistenceActive.current = true;
+    persist(next);
+    setDraft(next);
     setNotice(null);
     setError("");
   }
@@ -81,9 +194,22 @@ export function SolutionWorkspace({
     if (busy) return;
     if (dirty && !window.confirm("Discard your unsaved solution changes?"))
       return;
+    if (recovery.entry || recovery.damaged) {
+      setRecoveryOpen(true);
+      return;
+    }
+    persistenceActive.current = false;
+    try {
+      discardDraft(localStorage, problemId, writerId.current);
+    } catch {
+      /* Preserve inaccessible storage. */
+    }
     stopFormatting();
     setSelectedId(entry?.id ?? null);
     newId.current = null;
+    expectedDraftId.current = undefined;
+    setBaseVersion(undefined);
+    setDeviceSaved(false);
     setDraft(entry ? solutionContent(entry) : emptySolution());
     setNotice(null);
     setError("");
@@ -100,13 +226,14 @@ export function SolutionWorkspace({
     setNotice(null);
     setError("");
     setOperation("save");
-    const failure = await solutions.save(problemId, id, draft);
+    const failure = await solutions.save(problemId, id, draft, baseVersion);
     setOperation(null);
     if (failure) {
       setError(failure);
       return;
     }
     setSelectedId(id);
+    setBaseVersion(undefined);
     setError("");
     setNotice("saved");
   }
@@ -131,6 +258,14 @@ export function SolutionWorkspace({
       setError(failure);
       return;
     }
+    persistenceActive.current = false;
+    try {
+      discardDraft(localStorage, problemId, writerId.current);
+    } catch {
+      /* Keep inaccessible storage. */
+    }
+    setBaseVersion(undefined);
+    setDeviceSaved(false);
     const next = entries.find((entry) => entry.id !== selected.id);
     setSelectedId(next?.id ?? null);
     newId.current = null;
@@ -275,6 +410,64 @@ export function SolutionWorkspace({
           <Icon name="trash" />
         </button>
       </div>
+      {recovery.entry || recovery.damaged ? (
+        <div className="draft-recovery" role="status">
+          <p>
+            {recovery.damaged
+              ? "A device draft could not be read. It has been kept."
+              : "An unfinished solution was found on this device."}
+          </p>
+          <button className="button" onClick={() => setRecoveryOpen(true)}>
+            Review device draft
+          </button>
+        </div>
+      ) : null}
+      {storageError ? (
+        <p className="workspace-error" role="alert">
+          {storageError}
+        </p>
+      ) : deviceSaved && dirty ? (
+        <p className="device-draft-status" role="status">
+          Draft protected on this device. Save solution to keep it in your
+          account.
+        </p>
+      ) : null}
+      {recoveryOpen ? (
+        <Dialog
+          title="Recover unfinished solution"
+          onClose={() => setRecoveryOpen(false)}
+        >
+          <div className="practice-next-content">
+            <p>
+              {recovery.damaged
+                ? "This draft could not be read. It will stay on this device until you explicitly discard it."
+                : "Restore your unfinished code and thoughts, or discard the device draft. Your saved solution has not been changed."}
+            </p>
+            {recovery.entry &&
+            recovery.entry.baseVersion !==
+              (entries.find((entry) => entry.id === recovery.entry?.solutionId)
+                ?.version ?? 0) ? (
+              <p>
+                The saved solution has changed. Restoring preserves the draft,
+                and saving will check for a version conflict.
+              </p>
+            ) : null}
+            <div className="dialog-footer">
+              <button className="button" onClick={clearRecovery}>
+                Discard draft
+              </button>
+              {recovery.entry ? (
+                <button
+                  className="button button-primary"
+                  onClick={restoreRecovery}
+                >
+                  Restore draft
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </Dialog>
+      ) : null}
       <div className="solution-tabs" aria-label="Saved solution tabs">
         {entries.map((entry, index) => (
           <button

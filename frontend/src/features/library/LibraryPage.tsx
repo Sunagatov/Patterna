@@ -27,6 +27,14 @@ import {
   saveListView,
 } from "./storage";
 import { emptyFilters, studyLists } from "./types";
+import {
+  classificationCoverage,
+  problemLabels,
+  practiceQueue,
+} from "./library";
+import type { PracticeQueue } from "./library";
+import { Dialog } from "../../shared/ui/Dialog";
+import { DataTools } from "./components/DataTools";
 import type {
   LibraryFilters,
   LibraryListId,
@@ -43,9 +51,11 @@ const listViewBatchSize = 250;
 export function LibraryPage({
   library,
   active,
+  onRestored,
 }: {
   library: LibraryController;
   active: boolean;
+  onRestored: () => Promise<void>;
 }) {
   const [defaultList, setDefaultList] = useState(readDefaultList);
   const [selectedList, setList] = useState<LibraryListId>(() => {
@@ -82,10 +92,15 @@ export function LibraryPage({
   );
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [message, setMessage] = useState("");
+  const [queueMode, setQueueMode] = useState<PracticeQueue>("review");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [skipped, setSkipped] = useState<number[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const labels = [
-    ...new Set(library.problems.flatMap((problem) => problem.tags)),
+    ...new Set(
+      library.problems.flatMap((problem) => problemLabels(problem, list)),
+    ),
   ];
   const collection = library.problems.filter((problem) =>
     inList(problem, list),
@@ -102,6 +117,11 @@ export function LibraryPage({
     sort,
   );
   const visibleGroups = groupByTopic(visible, list);
+  const coverage = classificationCoverage(collection, list);
+  const candidates = practiceQueue(visible, queueMode);
+  const nextProblem = candidates.find(
+    (problem) => !skipped.includes(problem.id),
+  );
   const topics = categories.filter((category) => visibleGroups.has(category));
   const tableGroups = listView
     ? groupByTopic(
@@ -236,6 +256,7 @@ export function LibraryPage({
           <h1 id="page-title">Problem library</h1>
           <p>A little practice. A deeper understanding.</p>
         </div>
+        <DataTools onRestored={onRestored} />
       </section>
       <section id="library" aria-label="Problem library">
         <CollectionSelector
@@ -251,6 +272,40 @@ export function LibraryPage({
             <PracticeCalendar problems={library.problems} />
           </div>
           <div className="library-results">
+            <div className="practice-next-bar">
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => {
+                  setSkipped([]);
+                  setQueueOpen(true);
+                }}
+              >
+                Practise next
+              </button>
+              <p className="coverage-caption">
+                Topic information: {coverage.classified} of {coverage.total}{" "}
+                problems.
+                {coverage.unclassified > 0 ? (
+                  <>
+                    {" "}
+                    {coverage.unclassified} unclassified; topic filters cover
+                    classified problems.{" "}
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        applyFilters({
+                          ...emptyFilters(),
+                          classification: "unclassified",
+                        })
+                      }
+                    >
+                      Show unclassified
+                    </button>
+                  </>
+                ) : null}
+              </p>
+            </div>
             <LibraryToolbar
               search={search}
               onSearch={(value) => {
@@ -379,6 +434,71 @@ export function LibraryPage({
           </div>
         </div>
       </section>
+      {active && queueOpen ? (
+        <Dialog
+          title="Practise next"
+          subtitle={`From ${listName}, using your current search and filters.`}
+          onClose={() => setQueueOpen(false)}
+        >
+          <div className="practice-next-content">
+            <label>
+              Choose from{" "}
+              <select
+                aria-label="Practice queue"
+                value={queueMode}
+                onChange={(event) => {
+                  setQueueMode(event.target.value as PracticeQueue);
+                  setSkipped([]);
+                }}
+              >
+                <option value="review">Needs review</option>
+                <option value="unsolved">Unsolved</option>
+              </select>
+            </label>
+            {nextProblem ? (
+              <>
+                <h3>{nextProblem.title}</h3>
+                <p>
+                  {nextProblem.history.length
+                    ? `Last practised: ${nextProblem.history
+                        .map((entry) => entry.date)
+                        .sort()
+                        .at(-1)}`
+                    : "No dated practice yet"}
+                </p>
+                <p>
+                  {candidates.length} eligible. Opening or skipping does not log
+                  practice or change status.
+                </p>
+                <div className="dialog-footer">
+                  <button
+                    className="button"
+                    onClick={() =>
+                      setSkipped((ids) => [...ids, nextProblem.id])
+                    }
+                  >
+                    Skip
+                  </button>
+                  <a
+                    className="button button-primary"
+                    href={`/problems/${encodeURIComponent(nextProblem.lcSlug)}`}
+                    onClick={() => setQueueOpen(false)}
+                  >
+                    Open problem
+                  </a>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>No more matching problems in this queue.</p>
+                <button className="button" onClick={() => setSkipped([])}>
+                  Start again
+                </button>
+              </>
+            )}
+          </div>
+        </Dialog>
+      ) : null}
       {active && activeDialog?.kind === "filters" ? (
         <FilterDialog
           filters={filters}
