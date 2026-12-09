@@ -64,3 +64,8 @@ On phones, open the Solutions pane when a device draft needs recovery so its
 recovery dialog is visible. Unavailable device storage must warn without
 blocking editing or explicit account saves. Desktop and phone browser checks
 exercise these behaviours in CI against disposable test data.
+## Concurrent progress updates
+
+Status and review updates are independent. A delayed review response must
+preserve the newer status-change and first-solved dates already shown on the
+page. Only a status response updates those dates.

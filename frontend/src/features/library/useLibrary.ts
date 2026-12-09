@@ -45,8 +45,14 @@ export function useLibrary(initial: Problem[]) {
         update(id, (problem) => ({
           ...problem,
           [field]: data[field],
-          firstSolvedAt: data.firstSolvedAt,
-          statusChangedAt: data.statusChangedAt,
+          // Review and status saves are independent and can finish out of order.
+          // Only a status response owns the status dates.
+          ...(field === "status"
+            ? {
+                firstSolvedAt: data.firstSolvedAt,
+                statusChangedAt: data.statusChangedAt,
+              }
+            : {}),
         }));
     });
   }
