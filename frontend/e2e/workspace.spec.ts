@@ -94,3 +94,50 @@ test("personal data can be previewed and restored through the interface", async 
     page.getByRole("heading", { name: "Restore completed", exact: true }),
   ).toBeVisible();
 });
+
+test("a delayed review response preserves a newer solved date", async ({
+  page,
+}) => {
+  let releaseReview!: () => void;
+  let reviewReceived!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseReview = resolve;
+  });
+  const received = new Promise<void>((resolve) => {
+    reviewReceived = resolve;
+  });
+  await page.route("**/api/problems/1/progress", async (route) => {
+    if ("needsReview" in route.request().postDataJSON()) {
+      const response = await route.fetch();
+      const previous = await response.json();
+      reviewReceived();
+      await held;
+      // This response represents the snapshot before the concurrent status save.
+      await route.fulfill({
+        response,
+        json: { ...previous, firstSolvedAt: null, statusChangedAt: null },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto("/problems/concatenation-of-array");
+  const review = page.getByRole("button", {
+    name: "Needs review",
+    exact: true,
+  });
+  await review.click();
+  await received;
+  await page
+    .getByRole("combobox", {
+      name: "Status for Concatenation of Array",
+      exact: true,
+    })
+    .selectOption("Solved");
+  await page.getByRole("button", { name: /^Practice history/ }).click();
+  await expect(page.getByText(/^First known solved date:/)).toBeVisible();
+  releaseReview();
+  await expect(review).toBeEnabled();
+  await expect(page.getByText(/^First known solved date:/)).toBeVisible();
+  await expect(page.getByText("First solved date is unknown.")).toHaveCount(0);
+});
