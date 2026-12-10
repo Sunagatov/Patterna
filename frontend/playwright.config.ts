@@ -28,7 +28,10 @@ export default defineConfig({
       command: "npm run dev",
       url: "http://127.0.0.1:5173",
       reuseExistingServer: !process.env.CI,
-      env: { PATTERNA_API_TARGET: "http://127.0.0.1:18091" },
+      env: {
+        PATTERNA_API_TARGET: "http://127.0.0.1:18091",
+        VITE_TELEMETRY_URL: "http://127.0.0.1:19090/collect",
+      },
     },
   ],
 });

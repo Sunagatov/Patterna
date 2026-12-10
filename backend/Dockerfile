@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.9.29 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
 FROM python:3.12-slim-bookworm
 
 WORKDIR /app
