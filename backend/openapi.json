@@ -2010,6 +2010,8 @@
           },
           "version": {
             "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Version"
           }
         },
@@ -2070,6 +2072,7 @@
           },
           "version": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Version"
           }

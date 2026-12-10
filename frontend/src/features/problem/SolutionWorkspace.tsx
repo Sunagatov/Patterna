@@ -35,6 +35,12 @@ export function SolutionWorkspace({
   const [draft, setDraft] = useState<SolutionDraft>(() =>
     entries[0] ? solutionContent(entries[0]) : emptySolution(),
   );
+  const latestDraft = useRef(draft);
+
+  function replaceDraft(next: SolutionDraft) {
+    latestDraft.current = next;
+    setDraft(next);
+  }
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [notice, setNotice] = useState<
     "saved" | "deleted" | "copied" | "formatted" | "already-formatted" | null
@@ -167,7 +173,7 @@ export function SolutionWorkspace({
       setStorageError("");
     } catch {
       setStorageError(
-        "Device storage is unavailable. The existing draft was kept.",
+        "The device draft changed or storage is unavailable. The existing draft was kept. Reload to recover it.",
       );
       setRecovery({ entry: null, damaged: false });
       setRecoveryOpen(false);
@@ -182,7 +188,7 @@ export function SolutionWorkspace({
     persistenceActive.current = true;
     setSelectedId(entry.solutionId);
     setBaseVersion(entry.baseVersion);
-    setDraft(entry.draft);
+    replaceDraft(entry.draft);
     setRecovery({ entry: null, damaged: false });
     setRecoveryOpen(false);
     setNotice(null);
@@ -203,10 +209,10 @@ export function SolutionWorkspace({
     }
     if (change.code !== undefined || change.language !== undefined)
       stopFormatting();
-    const next = { ...draft, ...change };
+    const next = { ...latestDraft.current, ...change };
     persistenceActive.current = true;
     persist(next);
-    setDraft(next);
+    replaceDraft(next);
     setNotice(null);
     setError("");
   }
@@ -230,7 +236,7 @@ export function SolutionWorkspace({
     expectedDraftId.current = undefined;
     setBaseVersion(undefined);
     setDeviceSaved(false);
-    setDraft(entry ? solutionContent(entry) : emptySolution());
+    replaceDraft(entry ? solutionContent(entry) : emptySolution());
     setNotice(null);
     setError("");
   }
@@ -289,7 +295,7 @@ export function SolutionWorkspace({
     const next = entries.find((entry) => entry.id !== selected.id);
     setSelectedId(next?.id ?? null);
     newId.current = null;
-    setDraft(next ? solutionContent(next) : emptySolution());
+    replaceDraft(next ? solutionContent(next) : emptySolution());
     setError("");
     setNotice("deleted");
   }

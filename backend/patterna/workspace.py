@@ -18,6 +18,7 @@ from .models import (
     StatusChange,
 )
 from .schemas import (
+    MAX_SOLUTION_VERSION,
     ImportPayload,
     PracticeEntry,
     PracticeWrite,
@@ -213,6 +214,7 @@ def save_solution(
                 Solution.id == solution_id,
                 Solution.problem_id == problem_id,
                 Solution.version == body.version,
+                Solution.version < MAX_SOLUTION_VERSION,
                 changed,
             )
             .values(updated_at=now, version=Solution.version + 1, **content)
@@ -227,6 +229,15 @@ def save_solution(
             and all(getattr(existing, key) == value for key, value in content.items())
         ):
             row = existing
+        elif (
+            existing is not None
+            and existing.problem_id == problem_id
+            and existing.version == body.version == MAX_SOLUTION_VERSION
+        ):
+            raise HTTPException(
+                409,
+                "This solution reached its version limit. Copy your draft into a new solution.",
+            )
     if row is None:
         raise HTTPException(
             409,

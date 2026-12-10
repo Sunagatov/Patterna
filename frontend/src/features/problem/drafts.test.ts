@@ -28,6 +28,36 @@ const draft = {
 };
 
 describe("recoverable device drafts", () => {
+  it("recovers valid Unicode at the same character limit as account saves", () => {
+    const device = storage();
+    const unicode = {
+      ...draft,
+      draft: {
+        ...draft.draft,
+        code: "😀".repeat(100001),
+        thoughts: "λ".repeat(200000),
+      },
+    };
+    writeDraft(device, 1, unicode);
+    expect(readDraft(device, 1)).toEqual(unicode);
+    device.removeItem("patterna.solution-draft.v1.1");
+    writeDraft(device, 1, {
+      ...unicode,
+      draft: { ...unicode.draft, code: "😀".repeat(200001) },
+    });
+    expect(() => readDraft(device, 1)).toThrow();
+  });
+  it("a damaged-draft discard cannot remove another tab's valid replacement", () => {
+    const device = storage();
+    device.setItem("patterna.solution-draft.v1.1", "damaged");
+    expect(() => readDraft(device, 1)).toThrow();
+    device.setItem("patterna.solution-draft.v1.1", JSON.stringify(draft));
+    expect(() => discardDraft(device, 1)).toThrow();
+    expect(readDraft(device, 1)).toEqual(draft);
+    device.setItem("patterna.solution-draft.v1.1", "damaged");
+    discardDraft(device, 1);
+    expect(device.getItem("patterna.solution-draft.v1.1")).toBeNull();
+  });
   it("preserves code, thoughts and stable creation identity across reloads", () => {
     const device = storage();
     writeDraft(device, 1, draft);

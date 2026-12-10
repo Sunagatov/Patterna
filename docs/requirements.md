@@ -69,3 +69,17 @@ exercise these behaviours in CI against disposable test data.
 Status and review updates are independent. A delayed review response must
 preserve the newer status-change and first-solved dates already shown on the
 page. Only a status response updates those dates.
+
+Formatting code must preserve thoughts and optional details edited while the
+formatter is running. Changing code or language cancels an outstanding format.
+After importing or restoring data, ignore older pending solution-list responses
+and fetch the current saved solutions when reopening a task.
+
+Device draft recovery uses the same 200,000 Unicode character limit per code or
+thoughts field as account saves. Discarding a damaged draft must preserve a valid
+replacement written by another tab before the discard action.
+
+Backup solution versions must be positive 32-bit integers. Reject invalid
+versions before preview or restore writes. At the maximum version, an unchanged
+save remains safe to retry; a changed save reports a conflict and keeps the draft
+available to copy into a new solution.

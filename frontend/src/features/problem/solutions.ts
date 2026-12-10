@@ -53,7 +53,9 @@ function hasThoughtsContent(text: string): boolean {
       inFence = !inFence;
       continue;
     }
-    const content = inFence ? line.trim() : line.replace(/^\d+\. |[#*`_\s-]/g, "");
+    const content = inFence
+      ? line.trim()
+      : line.replace(/^\d+\. |[#*`_\s-]/g, "");
     if (content) return true;
   }
   return false;
@@ -61,7 +63,7 @@ function hasThoughtsContent(text: string): boolean {
 
 const maxSolutionTextLength = 200_000;
 
-function exceedsTextLimit(value: string): boolean {
+export function exceedsTextLimit(value: string): boolean {
   if (value.length <= maxSolutionTextLength) return false;
   // The API counts Unicode code points, while JavaScript string length counts UTF-16 units.
   let length = 0;
