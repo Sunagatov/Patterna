@@ -1,5 +1,6 @@
 import createClient from "openapi-fetch";
 import type { paths, components } from "./schema";
+import { observeFetch } from "../shared/telemetry";
 
 export type ApiWorkspace = components["schemas"]["Workspace"];
 export type BrowserImport = components["schemas"]["ImportPayload"];
@@ -15,6 +16,7 @@ export class ApiError extends Error {
 }
 
 export const api = createClient<paths>({
+  fetch: observeFetch(fetch),
   headers: { "X-Patterna-Request": "1" },
 });
 api.use({

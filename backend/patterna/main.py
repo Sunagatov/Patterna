@@ -11,9 +11,11 @@ from .auth import DB
 from .body_limit import BodyLimitMiddleware
 from .models import Problem
 from .schemas import ApiError
+from .telemetry import TelemetryMiddleware, lifespan
 
 logger = logging.getLogger(__name__)
 app = FastAPI(
+    lifespan=lifespan,
     title="Patterna API",
     version="0.1.0",
     docs_url=None,
@@ -82,3 +84,6 @@ app.include_router(backups.router)
 def health(db: DB) -> dict[str, str]:
     db.scalar(select(Problem.id).limit(1))
     return {"status": "ok"}
+
+
+app.add_middleware(TelemetryMiddleware)
