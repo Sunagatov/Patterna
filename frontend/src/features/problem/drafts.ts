@@ -1,4 +1,4 @@
-import { solutionContent } from "./solutions";
+import { exceedsTextLimit, solutionContent } from "./solutions";
 import type { SolutionDraft } from "./solutions";
 
 const prefix = "patterna.solution-draft.v1.";
@@ -47,8 +47,8 @@ export function readDraft(
     Object.keys(solutionContent(record.draft)).some(
       (key) => typeof record.draft[key as keyof SolutionDraft] !== "string",
     ) ||
-    record.draft.code.length > 200000 ||
-    record.draft.thoughts.length > 200000
+    exceedsTextLimit(record.draft.code) ||
+    exceedsTextLimit(record.draft.thoughts)
   )
     throw new Error("Invalid draft");
   return record;
@@ -77,5 +77,15 @@ export function discardDraft(
 ) {
   if (expectedId && readDraft(storage, problemId)?.writerId !== expectedId)
     return;
+  if (!expectedId) {
+    let existing: RecoveredDraft | null = null;
+    try {
+      existing = readDraft(storage, problemId);
+    } catch (failure) {
+      if (failure instanceof DraftStorageUnavailable) throw failure;
+      // A damaged recovery has no writer ID. Only discard it while still damaged.
+    }
+    if (existing) throw new Error("Another tab replaced the damaged draft");
+  }
   storage.removeItem(prefix + problemId);
 }

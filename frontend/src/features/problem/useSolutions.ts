@@ -7,17 +7,20 @@ export function useSolutions(initial: ApiSolution[]) {
   const [entries, setEntries] = useState(initial);
   const loadedRef = useRef(new Set(initial.map((entry) => entry.problemId)));
   const pending = useRef(new Set<number>());
+  const generation = useRef(0);
   const [loaded, setLoaded] = useState(new Set(loadedRef.current));
   const [errors, setErrors] = useState<Record<number, string>>({});
   const load = useCallback(async (problemId: number) => {
     if (loadedRef.current.has(problemId) || pending.current.has(problemId))
       return;
     pending.current.add(problemId);
+    const requestGeneration = generation.current;
     setErrors((current) => ({ ...current, [problemId]: "" }));
     try {
       const { data } = await api.GET("/api/problems/{problem_id}/solutions", {
         params: { path: { problem_id: problemId } },
       });
+      if (requestGeneration !== generation.current) return;
       if (!data) throw new Error("Missing solutions");
       setEntries((current) => [
         ...current.filter((entry) => entry.problemId !== problemId),
@@ -26,12 +29,14 @@ export function useSolutions(initial: ApiSolution[]) {
       loadedRef.current.add(problemId);
       setLoaded(new Set(loadedRef.current));
     } catch (failure) {
+      if (requestGeneration !== generation.current) return;
       setErrors((current) => ({
         ...current,
         [problemId]: errorMessage(failure),
       }));
     } finally {
-      pending.current.delete(problemId);
+      if (requestGeneration === generation.current)
+        pending.current.delete(problemId);
     }
   }, []);
 
@@ -41,6 +46,9 @@ export function useSolutions(initial: ApiSolution[]) {
     loaded,
     errors,
     replaceEntries: (next: ApiSolution[]) => {
+      generation.current += 1;
+      pending.current.clear();
+      setErrors({});
       setEntries(next);
       loadedRef.current = new Set(next.map((entry) => entry.problemId));
       setLoaded(new Set(loadedRef.current));

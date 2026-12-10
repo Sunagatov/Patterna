@@ -14,6 +14,8 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+MAX_SOLUTION_VERSION = 2_147_483_647
+
 Status = Literal["Not started", "In progress", "Unsolved", "Solved"]
 Difficulty = Literal["Easy", "Medium", "Hard", "Very Hard"]
 StudyListId = Literal[
@@ -149,7 +151,7 @@ class SolutionDraft(ApiModel):
 
 
 class SolutionWrite(SolutionDraft):
-    version: int = Field(ge=0)
+    version: int = Field(ge=0, le=MAX_SOLUTION_VERSION)
 
     @model_validator(mode="after")
     def require_content(self):
@@ -185,7 +187,7 @@ class ImportedSolution(SolutionRecord):
 
 
 class SolutionView(SolutionRecord):
-    version: int
+    version: int = Field(ge=1, le=MAX_SOLUTION_VERSION)
 
 
 class ImportedProgress(ProgressPatch):
