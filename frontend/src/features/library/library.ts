@@ -106,26 +106,23 @@ export function matchesFilters(
   if (filters.statuses.length && !filters.statuses.includes(problem.status))
     return false;
   if (filters.needsReview && !problem.needsReview) return false;
-  const labels = problemLabels(problem, list);
-  if (filters.classification === "classified" && !labels.length) return false;
-  if (filters.classification === "unclassified" && labels.length) return false;
-  if (filters.labels.length) {
-    const match = (label: string) => labels.includes(label);
-    if (
-      !(filters.labelMatch === "all"
-        ? filters.labels.every(match)
-        : filters.labels.some(match))
-    )
-      return false;
+  if (filters.platforms.length) {
+    const matchesPlatform = filters.platforms.some(
+      (platform) =>
+        (platform === "LeetCode" && problem.lcSlug) ||
+        (platform === "NeetCode" && problem.ncSlug),
+    );
+    if (!matchesPlatform) return false;
   }
-  const platforms = [
-    problem.lcSlug ? "LeetCode" : null,
-    problem.ncSlug ? "NeetCode" : null,
-  ];
-  return (
-    !filters.platforms.length ||
-    filters.platforms.some((platform) => platforms.includes(platform))
-  );
+
+  const { classification = "all", labels, labelMatch } = filters;
+  if (!labels.length && classification === "all") return true;
+  const available = problemLabels(problem, list);
+  if (classification === "classified" && !available.length) return false;
+  if (classification === "unclassified" && available.length) return false;
+  if (!labels.length) return true;
+  const matches = (label: string) => available.includes(label);
+  return labelMatch === "all" ? labels.every(matches) : labels.some(matches);
 }
 
 export function filterCount(filters: LibraryFilters): number {
