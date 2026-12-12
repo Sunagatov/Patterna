@@ -63,6 +63,37 @@ describe("practice selection and metadata coverage", () => {
       }),
     ).toBe(false);
   });
+  it("combines classification and label matching with the platform filter", () => {
+    const problem = {
+      ...first,
+      category: "Trees",
+      tags: ["DFS"],
+      lcSlug: "tree",
+      ncSlug: "",
+    };
+    const filters = {
+      ...emptyFilters(),
+      labels: ["Trees", "BFS"],
+      classification: "classified" as const,
+    };
+    expect(matchesFilters(problem, "", { ...filters, labelMatch: "all" })).toBe(
+      false,
+    );
+    expect(
+      matchesFilters(problem, "", {
+        ...filters,
+        labelMatch: "any",
+        platforms: ["LeetCode"],
+      }),
+    ).toBe(true);
+    expect(
+      matchesFilters(problem, "", {
+        ...filters,
+        labelMatch: "any",
+        platforms: ["NeetCode"],
+      }),
+    ).toBe(false);
+  });
   it("keeps unknown solved dates last in both sort directions", () => {
     const records = [
       { ...first, firstSolvedAt: "2026-11-01T00:00:00Z" },
