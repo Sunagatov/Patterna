@@ -2,7 +2,7 @@
 
 A personal algorithm problem library and practice tracker for LeetCode, NeetCode and AlgoExpert.
 
-Open-source, self-hosted software for a single owner. Use `development` for the current application.
+Patterna is self-hosted and designed for a single owner. Use `development` for the current application.
 
 ## Current implementation
 
