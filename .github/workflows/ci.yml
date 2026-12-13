@@ -2,7 +2,7 @@ name: Patterna checks
 
 on:
   push:
-    branches: [development, codex/patterna-improvements]
+    branches: [development]
   pull_request:
     branches: [development]
 
