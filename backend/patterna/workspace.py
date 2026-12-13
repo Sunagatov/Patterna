@@ -1,11 +1,11 @@
-from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from pydantic import TypeAdapter
+from sqlalchemy import Text, cast, delete, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 
 from .auth import DB, require_owner
 from .models import (
@@ -37,32 +37,53 @@ router = APIRouter(
 )
 
 
-def snapshot(db: DB, include_solutions: bool = True) -> Workspace:
-    rows = db.execute(
-        select(Problem, Progress).outerjoin(Progress).order_by(Problem.id)
-    )
-    practices = defaultdict(list)
-    for practice in db.scalars(select(Practice).order_by(Practice.date, Practice.id)):
-        practices[practice.problem_id].append(PracticeEntry.model_validate(practice))
-    problems = [
-        ProblemView(
-            id=problem.id,
-            title=problem.title,
-            difficulty=problem.difficulty,
-            category=problem.category,
-            list_categories=problem.list_categories,
-            lc_slug=problem.lc_slug,
-            nc_slug=problem.nc_slug,
-            lists=problem.lists,
-            tags=problem.tags,
-            status=progress.status if progress else "Not started",
-            needs_review=progress.needs_review if progress else False,
-            first_solved_at=progress.first_solved_at if progress else None,
-            status_changed_at=progress.status_changed_at if progress else None,
-            history=practices[problem.id],
+_problem_views = TypeAdapter(list[ProblemView])
+
+
+def _workspace_problems():
+    # Aggregate practices first so each problem appears once, even with a long history.
+    entry = func.json_build_object("id", Practice.id, "date", Practice.date)
+    history = (
+        select(
+            Practice.problem_id,
+            func.json_agg(aggregate_order_by(entry, Practice.date, Practice.id)).label(
+                "history"
+            ),
         )
-        for problem, progress in rows
-    ]
+        .group_by(Practice.problem_id)
+        .subquery()
+    )
+    rows = (
+        select(
+            Problem.id,
+            Problem.title,
+            Problem.difficulty,
+            Problem.category,
+            Problem.list_categories,
+            Problem.lc_slug,
+            Problem.nc_slug,
+            Problem.lists,
+            Problem.tags,
+            func.coalesce(Progress.status, "Not started").label("status"),
+            func.coalesce(Progress.needs_review, False).label("needs_review"),
+            Progress.first_solved_at,
+            Progress.status_changed_at,
+            func.coalesce(history.c.history, text("'[]'::json")).label("history"),
+        )
+        .outerjoin(Progress, Progress.problem_id == Problem.id)
+        .outerjoin(history, history.c.problem_id == Problem.id)
+        .subquery()
+    )
+    # Send the projection directly to Pydantic without building thousands of ORM objects.
+    catalog = func.json_agg(aggregate_order_by(rows.table_valued(), rows.c.id))
+    return select(cast(catalog, Text))
+
+
+_PROBLEMS = _workspace_problems()
+
+
+def snapshot(db: DB, include_solutions: bool = True) -> Workspace:
+    problems = _problem_views.validate_json(db.scalar(_PROBLEMS) or "[]")
     solutions = (
         [
             SolutionView.model_validate(solution)

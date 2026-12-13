@@ -1,6 +1,6 @@
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI, Request
@@ -99,6 +99,59 @@ def test_manual_status_dates_preserve_unknown_history_and_noop_retries(client):
     ).json()
     assert changed["firstSolvedAt"] == solved["firstSolvedAt"]
     assert client.get("/api/workspace").json()["problems"][0]["history"] == []
+
+
+def test_workspace_groups_history_in_order_and_keeps_unpractised_problems(client):
+    login(client)
+    with owner_database() as db:
+        db.add(
+            Problem(
+                id=3,
+                title="Égalité",
+                difficulty="Hard",
+                category="Arrays",
+                lc_slug="another",
+                nc_slug="another",
+                lists=["nc250"],
+                list_categories={"nc250": "Arrays"},
+                tags=["a", "b"],
+            )
+        )
+        db.add_all(
+            Practice(id=UUID(int=n), problem_id=1, date=date(2024, 1, day))
+            for n, day in [(3, 1), (1, 2), (2, 1)]
+        )
+        db.commit()
+
+    payload = client.get("/api/workspace?include_solutions=false").json()
+    first, last = payload["problems"]
+    assert [first["id"], last["id"]] == [1, 3]
+    assert first["history"] == [
+        {"id": str(UUID(int=n)), "date": f"2024-01-0{day}"}
+        for n, day in [(2, 1), (3, 1), (1, 2)]
+    ]
+    assert last["title"] == "Égalité"
+    assert last["listCategories"] == {"nc250": "Arrays"}
+    assert last["status"] == "Not started"
+    assert last["needsReview"] is False
+    assert last["history"] == []
+    assert last["firstSolvedAt"] is None and last["statusChangedAt"] is None
+
+    progress = client.patch(
+        "/api/problems/3/progress", json={"status": "Solved"}
+    ).json()
+    updated = client.get("/api/workspace").json()["problems"][1]
+    assert updated["status"] == "Solved"
+    assert updated["firstSolvedAt"] == progress["firstSolvedAt"]
+    assert updated["statusChangedAt"] == progress["statusChangedAt"]
+
+
+def test_empty_catalogue_is_an_empty_workspace(client):
+    login(client)
+    with owner_database() as db:
+        db.execute(delete(Problem))
+        db.commit()
+    assert client.get("/api/workspace").json() == {"problems": [], "solutions": []}
 
 
 def test_light_workspace_excludes_solution_contents_and_lazy_route_is_private(client):
