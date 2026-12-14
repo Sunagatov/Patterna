@@ -19,7 +19,7 @@ The database uses localhost port 55432 and a named Docker volume. Rerun migratio
 
 ## Import question details
 
-Question details come from a private JSON snapshot of the Google Docs catalogue. It contains the native document URL and revision plus a list of source records. Each record identifies the existing LeetCode slug, platform, source URL, verification status, optional numeric platform ID, and the question data and provenance for that platform. A blocked source carries its provenance and a null question.
+Question details come from a local JSON snapshot of the catalogue. It contains the native document URL and revision plus a list of source records. Each record identifies the existing LeetCode slug, platform, source URL, verification status, optional numeric platform ID, and the question data and provenance for that platform. A blocked source carries its provenance and a null question.
 
 Apply migrations and seed the catalogue before importing. Check the snapshot before writing it.
 
@@ -32,7 +32,7 @@ The importer validates the source links against the seeded slugs. It updates que
 
 ## Import additional study plans
 
-Import private Google Docs snapshots for LeetCode 75, Top 100 Liked, Top Interview 150, LeetCode Free and NeetCode All. Include the list ID, document URL and revision for each source document. Each problem has a LeetCode slug and number, catalogue metadata, source platform, question and verification status. A blocked source has a null question. NeetCode All may span several topic documents and include Premium Algo 100 membership on individual records. Preview the merge after seeding the base catalogue.
+Import local study-plan snapshots for LeetCode 75, Top 100 Liked, Top Interview 150, LeetCode Free and NeetCode All. Include the list ID, document URL and revision for each source document. Each problem has a LeetCode slug and number, catalogue metadata, source platform, question and verification status. A blocked source has a null question. NeetCode All may span several topic documents and include Premium Algo 100 membership on individual records. Preview the merge after seeding the base catalogue.
 
 ```sh
 uv run python -m patterna.import_study_plans --check /path/to/study-plans.json
