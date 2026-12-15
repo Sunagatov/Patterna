@@ -1,12 +1,37 @@
-# Patterna
+<div align="center">
+  <h1>Patterna</h1>
+  <p><strong>🧩 Organise algorithm problems, compare saved solutions and plan your next practice session.</strong></p>
+  <p>
+    <a href="https://patterna.zuf.uk/">🌐 Open Patterna</a> ·
+    <a href="#run">🚀 Local setup</a> ·
+    <a href="#daily-practice-and-recovery">🗓️ Practice</a> ·
+    <a href="#container-images">📦 Images</a> ·
+    <a href="docs/architecture.md">📐 Architecture</a>
+  </p>
+  <p>
+    <a href="backend/pyproject.toml"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-106C70?style=flat-square"></a>
+    <a href="frontend/package.json"><img alt="React" src="https://img.shields.io/badge/React-245CA6?style=flat-square"></a>
+  </p>
+  <p>
+    <a href="https://buymeacoffee.com/lucky_1uck">
+      <img src="https://img.shields.io/badge/Support_the_project-FFDD00?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=black" alt="Support the project" width="260" height="40">
+    </a>
+  </p>
+</div>
 
-A personal algorithm problem library and practice tracker for LeetCode, NeetCode and AlgoExpert.
+## 🧠 Practise one problem
 
-Patterna is self-hosted and designed for a single owner. Use `development` for the current application.
+Patterna is self-hosted and designed for a single owner. The `development` branch contains the current application.
+
+1. On a fresh local database, open **Concatenation of Array** to explore the problem workspace.
+2. Save two approaches and attach Markdown notes to each solution. Compare their time and space costs side by side with the question.
+3. Log the session. Mark the problem solved and flag it for review if you want to revisit it. The two controls are independent.
+
+Use [Practise next](#daily-practice-and-recovery) to choose another problem from the filtered list. Patterna stores solutions for review. It does not execute submissions.
 
 ## Current implementation
 
-The library has list selection, collection progress, search, combined filters, sorting, topic accordions, manual practice history, independent task statuses and review flags. Light/dark theme and default-list preferences stay in the browser.
+Choose a list to see your progress, then narrow it by topic, status or review flag. Combine filters with search and sorting to plan a session. The browser remembers your theme and default list.
 
 Task titles open a split workspace at `/problems/<leetcode-slug>`, with resizable desktop panes, a mobile Problem/Solutions switch, multiple saved code solutions and per-solution Markdown thoughts. The question pane loads descriptions, examples and constraints from the imported catalogue. A fresh local database has a Concatenation of Array demonstration until question details are imported.
 
@@ -19,6 +44,21 @@ frontend/  React + TypeScript + Vite
 backend/   FastAPI + SQLAlchemy + PostgreSQL + Alembic
 docs/      Requirements and implementation boundaries
 ```
+
+<a name="container-images"></a>
+
+## 📦 Linux AMD64 images
+
+The [v2026.12.15 release](https://github.com/Sunagatov/Patterna/releases/tag/v2026.12.15) includes an `images.lock.json` file with the exact source revision and image digests.
+
+```sh
+docker pull ghcr.io/sunagatov/patterna-backend:2026.12.15
+docker pull ghcr.io/sunagatov/patterna-frontend:2026.12.15
+```
+
+Run the migrations in the [backend guide](backend/README.md) and serve the API under `/api` on the same origin as the web client. The client listens on port `80` and the API on `8000` inside their containers.
+
+**GitHub Packages** · [patterna-backend](https://github.com/users/Sunagatov/packages/container/package/patterna-backend) · [patterna-frontend](https://github.com/users/Sunagatov/packages/container/package/patterna-frontend)
 
 ## Run
 
@@ -40,7 +80,7 @@ npm run build
 
 Production frontend assets are written to `frontend/dist/`.
 
-See `docs/requirements.md` and `docs/architecture.md` for the current scope and API boundary.
+See the [requirements](docs/requirements.md) and [architecture](docs/architecture.md) for the current scope and API boundary.
 
 For a new chat or contributor, start with [the handoff](docs/handoff.md).
 
