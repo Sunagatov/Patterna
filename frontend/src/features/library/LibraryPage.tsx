@@ -13,6 +13,10 @@ import { ProgressSummary } from "./components/ProgressSummary";
 import { PracticeCalendar } from "./components/PracticeCalendar";
 import { TopicSection, TopicTable } from "./components/TopicSection";
 import {
+  classificationCoverage,
+  practiceQueue,
+  problemLabels,
+  type PracticeQueue,
   filterCount,
   groupByTopic,
   inList,
@@ -27,12 +31,6 @@ import {
   saveListView,
 } from "./storage";
 import { emptyFilters, studyLists } from "./types";
-import {
-  classificationCoverage,
-  problemLabels,
-  practiceQueue,
-} from "./library";
-import type { PracticeQueue } from "./library";
 import { Dialog } from "../../shared/ui/Dialog";
 import { DataTools } from "./components/DataTools";
 import type {
@@ -97,11 +95,6 @@ export function LibraryPage({
   const [skipped, setSkipped] = useState<number[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const labels = [
-    ...new Set(
-      library.problems.flatMap((problem) => problemLabels(problem, list)),
-    ),
-  ];
   const collection = library.problems.filter((problem) =>
     inList(problem, list),
   );
@@ -118,7 +111,8 @@ export function LibraryPage({
   );
   const visibleGroups = groupByTopic(visible, list);
   const coverage = classificationCoverage(collection, list);
-  const candidates = practiceQueue(visible, queueMode);
+  const candidates =
+    active && queueOpen ? practiceQueue(visible, queueMode) : [];
   const nextProblem = candidates.find(
     (problem) => !skipped.includes(problem.id),
   );
@@ -502,7 +496,11 @@ export function LibraryPage({
       {active && activeDialog?.kind === "filters" ? (
         <FilterDialog
           filters={filters}
-          labels={labels}
+          labels={[
+            ...new Set(
+              collection.flatMap((problem) => problemLabels(problem, list)),
+            ),
+          ]}
           onApply={(next) => {
             applyFilters(next);
             setActiveDialog(null);

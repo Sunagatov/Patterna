@@ -8,6 +8,25 @@ type Report = components["schemas"]["RestoreReport"];
 
 export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="button" onClick={() => setOpen(true)}>
+        Your data
+      </button>
+      {open ? (
+        <DataDialog onClose={() => setOpen(false)} onRestored={onRestored} />
+      ) : null}
+    </>
+  );
+}
+
+function DataDialog({
+  onClose,
+  onRestored,
+}: {
+  onClose: () => void;
+  onRestored: () => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState<Backup | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -19,7 +38,7 @@ export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
       const { data } = await api.GET("/api/data/export");
       if (!data) throw new Error("Missing export");
       const url = URL.createObjectURL(
-        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+        new Blob([JSON.stringify(data)], { type: "application/json" }),
       );
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -38,7 +57,7 @@ export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
     setError("");
     if (!file) return;
     if (file.size > 32 * 1024 * 1024) {
-      setError("Choose a backup smaller than 32 MiB.");
+      setError("Choose a backup of 32 MiB or less.");
       return;
     }
     setBusy(true);
@@ -70,7 +89,14 @@ export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
       const { data } = await api.POST("/api/data/restore", { body: backup });
       if (!data) throw new Error("Missing restore result");
       setReport(data);
-      await onRestored();
+      setBackup(null);
+      try {
+        await onRestored();
+      } catch {
+        setError(
+          "Restore completed. Reload the library to see the restored records.",
+        );
+      }
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -78,121 +104,112 @@ export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
     }
   }
   return (
-    <>
-      <button className="button" onClick={() => setOpen(true)}>
-        Your data
-      </button>
-      {open ? (
-        <Dialog
-          title="Your data"
-          subtitle="Download your saved work or restore a Patterna backup."
-          onClose={() => {
-            if (!busy) setOpen(false);
-          }}
+    <Dialog
+      title="Your data"
+      subtitle="Download your saved work or restore a Patterna backup."
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <div className="data-tools-content">
+        <h3>Export</h3>
+        <p>
+          Includes saved solutions, thoughts, practice, status dates and review
+          flags. Device drafts and sign-in credentials are excluded. Keep this
+          personal file somewhere private.
+        </p>
+        <button
+          className="button"
+          disabled={busy}
+          onClick={() => void download()}
         >
-          <div className="data-tools-content">
-            <h3>Export</h3>
-            <p>
-              Includes saved solutions, thoughts, practice, status dates and
-              review flags. Device drafts and sign-in credentials are excluded.
-              Keep this personal file somewhere private.
-            </p>
-            <button
-              className="button"
-              disabled={busy}
-              onClick={() => void download()}
-            >
-              Export my data
-            </button>
-            <h3>Restore</h3>
-            <p>
-              Preview the file first. Restoring adds missing records and keeps
-              existing records when they differ. Problems are matched by source
-              identity, even when their internal IDs differ.
-            </p>
-            <label>
-              Choose backup{" "}
-              <input
-                type="file"
-                accept="application/json,.json"
+          Export my data
+        </button>
+        <h3>Restore</h3>
+        <p>
+          Preview the file first. Restoring adds missing records and keeps
+          existing records when they differ. Problems are matched by source
+          identity, even when their internal IDs differ.
+        </p>
+        <label>
+          Choose backup{" "}
+          <input
+            type="file"
+            accept="application/json,.json"
+            disabled={busy}
+            onChange={(event) => void preview(event.target.files?.[0])}
+          />
+        </label>
+        {busy ? <p role="status">Working…</p> : null}
+        {error ? (
+          <p className="workspace-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {report ? (
+          <section aria-label="Restore preview" aria-live="polite">
+            <h3>{report.applied ? "Restore completed" : "Restore preview"}</h3>
+            <div className="data-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Records</th>
+                    <th>{report.applied ? "Added" : "To add"}</th>
+                    <th>Unchanged</th>
+                    <th>Conflicts kept</th>
+                    <th>Unavailable</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      ["progress", "Progress"],
+                      ["practices", "Practice"],
+                      ["solutions", "Solutions"],
+                      ["statusChanges", "Status history"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <tr key={key}>
+                      <th>{label}</th>
+                      <td>{report[key].added}</td>
+                      <td>{report[key].unchanged}</td>
+                      <td>{report[key].conflicts}</td>
+                      <td>{report[key].unavailable}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {report.issues?.length ? (
+              <details>
+                <summary>
+                  Review conflicts and unavailable problems (
+                  {report.issues.length}
+                  {report.issues.length === 100 ? "+" : ""})
+                </summary>
+                <ul>
+                  {report.issues.map((issue, index) => (
+                    <li key={index}>
+                      {issue.problem} · {issue.kind}: {issue.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+            {!report.applied ? (
+              <button
+                className="button button-primary"
                 disabled={busy}
-                onChange={(event) => void preview(event.target.files?.[0])}
-              />
-            </label>
-            {busy ? <p role="status">Working…</p> : null}
-            {error ? (
-              <p className="workspace-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {report ? (
-              <section aria-label="Restore preview" aria-live="polite">
-                <h3>
-                  {report.applied ? "Restore completed" : "Restore preview"}
-                </h3>
-                <div className="data-table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Records</th>
-                        <th>{report.applied ? "Added" : "To add"}</th>
-                        <th>Unchanged</th>
-                        <th>Conflicts kept</th>
-                        <th>Unavailable</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(
-                        [
-                          ["progress", "Progress"],
-                          ["practices", "Practice"],
-                          ["solutions", "Solutions"],
-                          ["statusChanges", "Status history"],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <tr key={key}>
-                          <th>{label}</th>
-                          <td>{report[key].added}</td>
-                          <td>{report[key].unchanged}</td>
-                          <td>{report[key].conflicts}</td>
-                          <td>{report[key].unavailable}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {report.issues?.length ? (
-                  <details>
-                    <summary>
-                      Review conflicts and unavailable problems (
-                      {report.issues.length}
-                      {report.issues.length === 100 ? "+" : ""})
-                    </summary>
-                    <ul>
-                      {report.issues.map((issue, index) => (
-                        <li key={index}>
-                          {issue.problem} · {issue.kind}: {issue.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-                {!report.applied ? (
-                  <button
-                    className="button button-primary"
-                    disabled={busy}
-                    onClick={() => void restore()}
-                  >
-                    Restore missing records
-                  </button>
-                ) : (
-                  <p>Existing work was preserved.</p>
-                )}
-              </section>
-            ) : null}
-          </div>
-        </Dialog>
-      ) : null}
-    </>
+                onClick={() => void restore()}
+              >
+                Restore missing records
+              </button>
+            ) : (
+              <p>Existing work was preserved.</p>
+            )}
+          </section>
+        ) : null}
+      </div>
+    </Dialog>
   );
 }

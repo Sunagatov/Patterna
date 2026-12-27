@@ -141,3 +141,57 @@ test("a delayed review response preserves a newer solved date", async ({
   await expect(page.getByText(/^First known solved date:/)).toBeVisible();
   await expect(page.getByText("First solved date is unknown.")).toHaveCount(0);
 });
+
+test("closing Your data clears the previous file and restore consent", async ({
+  page,
+}) => {
+  const backup = await page.request.get("/api/data/export");
+  const open = page.getByRole("button", { name: "Your data", exact: true });
+  await open.click();
+  await page.getByLabel("Choose backup").setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: await backup.body(),
+  });
+  const restore = page.getByRole("button", { name: "Restore missing records" });
+  await expect(restore).toBeVisible();
+  await page.keyboard.press("Escape");
+  await open.click();
+  await expect(restore).toHaveCount(0);
+  await expect(page.getByLabel("Choose backup")).toHaveValue("");
+});
+
+test("library search, filters and theme work without horizontal overflow", async ({
+  page,
+  isMobile,
+}) => {
+  const toggle = page.getByRole("button", { name: /Switch to .* theme/ });
+  const startingTheme = await toggle.getAttribute("aria-pressed");
+  if (isMobile) await toggle.tap();
+  else await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute(
+    "aria-pressed",
+    String(startingTheme !== "true"),
+  );
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("searchbox");
+  await expect(search).toBeFocused();
+  await search.fill("Concatenation of Array");
+  await expect(
+    page.getByRole("link", { name: "Concatenation of Array", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Filter problems" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("Concatenation of Array");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Owner password")).toBeVisible();
+  expect((await page.request.get("/api/workspace")).status()).toBe(401);
+});

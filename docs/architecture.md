@@ -53,3 +53,15 @@ The bundled seed contains 250 canonical tasks and overlapping study lists.
 Operators can import additional permitted catalogue snapshots. Imported
 question text and source provenance remain separate from personal records;
 new imports must preserve existing identities and progress.
+
+## Editing and recovery safeguards
+
+The library query aggregates practice entries by problem, ordered by date and
+ID. Joining that history to the catalogue keeps unpractised problems visible.
+The editor checks the device draft size before replacing the last readable
+copy. A recovered draft based on an older solution version cannot delete the
+current server record. Reopen the current solution before deleting.
+
+Practice retries keep the same ID for the same problem and date while the
+workspace stays open. Restore previews belong to the open data dialog. Closing
+it releases the selected backup and requires another preview before applying.
