@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   readDraft,
   writeDraft,
   discardDraft,
   DraftStorageUnavailable,
+  DraftTooLong,
 } from "./drafts";
 import type { RecoveredDraft } from "./drafts";
 import { Icon } from "../../shared/ui/Icon";
@@ -76,7 +77,7 @@ export function SolutionWorkspace({
   );
   const [deviceSaved, setDeviceSaved] = useState(false);
   const persistenceActive = useRef(false);
-  const writerId = useRef(crypto.randomUUID());
+  const [writerId] = useState(() => crypto.randomUUID());
   const expectedDraftId = useRef(recovery.entry?.writerId);
   const formatWorker = useRef<Worker | null>(null);
   const formatLanguage = codeLanguages.get(draft.language);
@@ -84,12 +85,11 @@ export function SolutionWorkspace({
   const dirty =
     JSON.stringify(draft) !==
     JSON.stringify(selected ? solutionContent(selected) : emptySolution());
-  const canSave =
-    !busy &&
-    !formatting &&
-    !recovery.entry &&
-    !recovery.damaged &&
-    (!selected || dirty);
+  const staleDraft =
+    baseVersion !== undefined && baseVersion !== (selected?.version ?? 0);
+  const editable = !busy && !formatting && !recovery.entry && !recovery.damaged;
+  const canDelete = editable && !staleDraft && selected !== undefined;
+  const canSave = editable && (!selected || dirty);
   const feedback =
     notice &&
     {
@@ -109,7 +109,7 @@ export function SolutionWorkspace({
         discardDraft(
           localStorage,
           problemId,
-          expectedDraftId.current ?? writerId.current,
+          expectedDraftId.current ?? writerId,
         );
       } catch {
         /* Keep inaccessible storage. */
@@ -131,24 +131,27 @@ export function SolutionWorkspace({
           draft: value,
           solutionId: selectedId,
           newId: id,
-          writerId: writerId.current,
+          writerId,
           baseVersion: baseVersion ?? selected?.version ?? 0,
           savedAt: new Date().toISOString(),
         },
         expectedDraftId.current,
       );
-      expectedDraftId.current = writerId.current;
+      expectedDraftId.current = writerId;
       setDeviceSaved(true);
       setStorageError("");
-    } catch {
+    } catch (failure) {
       setDeviceSaved(false);
       setStorageError(
-        "Could not protect this draft on this device. Storage may be full or another tab may have a draft. Save or copy your work before leaving.",
+        failure instanceof DraftTooLong
+          ? "This edit exceeds 200,000 characters in code or thoughts. Shorten it to resume device protection."
+          : "Could not protect this draft on this device. Storage may be full or another tab may have a draft. Save or copy your work before leaving.",
       );
     }
   }
 
-  useEffect(() => {
+  // Persist once per committed edit, including edits made while a save is pending.
+  useLayoutEffect(() => {
     if (!persistenceActive.current) return;
     if (dirty) persist(draft);
     else {
@@ -156,9 +159,10 @@ export function SolutionWorkspace({
         discardDraft(
           localStorage,
           problemId,
-          expectedDraftId.current ?? writerId.current,
+          expectedDraftId.current ?? writerId,
         );
         setDeviceSaved(false);
+        setStorageError("");
       } catch {
         setStorageError("Could not clear the device draft.");
       }
@@ -211,7 +215,6 @@ export function SolutionWorkspace({
       stopFormatting();
     const next = { ...latestDraft.current, ...change };
     persistenceActive.current = true;
-    persist(next);
     replaceDraft(next);
     setNotice(null);
     setError("");
@@ -226,7 +229,7 @@ export function SolutionWorkspace({
     }
     persistenceActive.current = false;
     try {
-      discardDraft(localStorage, problemId, writerId.current);
+      discardDraft(localStorage, problemId, writerId);
     } catch {
       /* Preserve inaccessible storage. */
     }
@@ -265,9 +268,7 @@ export function SolutionWorkspace({
   }
   async function remove() {
     if (
-      busy ||
-      formatting ||
-      !selected ||
+      !canDelete ||
       !window.confirm(
         `Delete “${selected.title.trim() || "this solution"}”? This cannot be undone.${
           dirty ? " Unsaved edits to this solution will also be discarded." : ""
@@ -286,7 +287,7 @@ export function SolutionWorkspace({
     }
     persistenceActive.current = false;
     try {
-      discardDraft(localStorage, problemId, writerId.current);
+      discardDraft(localStorage, problemId, writerId);
     } catch {
       /* Keep inaccessible storage. */
     }
@@ -431,7 +432,7 @@ export function SolutionWorkspace({
           className="icon-button"
           onClick={remove}
           aria-label="Delete selected solution"
-          disabled={!selected || busy || formatting}
+          disabled={!canDelete}
         >
           <Icon name="trash" />
         </button>
@@ -447,6 +448,12 @@ export function SolutionWorkspace({
             Review device draft
           </button>
         </div>
+      ) : null}
+      {staleDraft ? (
+        <p role="status">
+          This draft is based on an older version. Copy your edits before
+          reopening the saved solution. Deletion is disabled.
+        </p>
       ) : null}
       {storageError ? (
         <p className="workspace-error" role="alert">

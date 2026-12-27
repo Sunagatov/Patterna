@@ -40,11 +40,15 @@ describe("recoverable device drafts", () => {
     };
     writeDraft(device, 1, unicode);
     expect(readDraft(device, 1)).toEqual(unicode);
-    device.removeItem("patterna.solution-draft.v1.1");
-    writeDraft(device, 1, {
+    const oversized = {
       ...unicode,
       draft: { ...unicode.draft, code: "😀".repeat(200001) },
-    });
+    };
+    expect(() => writeDraft(device, 1, oversized)).toThrow();
+    expect(readDraft(device, 1)).toEqual(unicode);
+    writeDraft(device, 1, draft);
+    expect(readDraft(device, 1)).toEqual(draft);
+    device.setItem("patterna.solution-draft.v1.1", JSON.stringify(oversized));
     expect(() => readDraft(device, 1)).toThrow();
   });
   it("a damaged-draft discard cannot remove another tab's valid replacement", () => {

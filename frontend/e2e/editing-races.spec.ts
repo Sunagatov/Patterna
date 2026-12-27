@@ -130,3 +130,115 @@ test("an old lazy-load response cannot hide newly restored solutions", async ({
     page.getByRole("button", { name: title, exact: true }),
   ).toBeVisible();
 });
+
+test("recovering a stale draft cannot delete a newer saved version", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  const endpoint = `/api/problems/1/solutions/${id}`;
+  const content = {
+    title: "Concurrent edit",
+    language: "",
+    approach: "",
+    timeComplexity: "",
+    spaceComplexity: "",
+    code: "first",
+    thoughts: "",
+  };
+  for (const [version, code] of ["first", "newer"].entries()) {
+    const response = await page.request.put(endpoint, {
+      headers: { "X-Patterna-Request": "1" },
+      data: { ...content, code, version },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  await page.evaluate(
+    ({ id, content }) => {
+      localStorage.setItem(
+        "patterna.solution-draft.v1.1",
+        JSON.stringify({
+          solutionId: id,
+          newId: crypto.randomUUID(),
+          writerId: crypto.randomUUID(),
+          savedAt: new Date().toISOString(),
+          baseVersion: 1,
+          draft: { ...content, code: "unsaved" },
+        }),
+      );
+    },
+    { id, content },
+  );
+  await page.goto("/problems/concatenation-of-array");
+  await page.getByRole("button", { name: "Restore draft" }).click();
+  await expect(page.getByLabel("Solution code", { exact: true })).toHaveValue(
+    "unsaved",
+  );
+  await expect(
+    page.getByRole("button", { name: "Delete selected solution" }),
+  ).toBeDisabled();
+});
+
+test("retrying a timed-out practice save records the session only once", async ({
+  page,
+}) => {
+  await page.goto("/problems/concatenation-of-array");
+  await page.getByRole("button", { name: "Log practice", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const log = dialog.getByRole("button", { name: "Log practice" });
+  const attempts: string[] = [];
+  await page.route("**/api/problems/1/practices/*", async (route) => {
+    attempts.push(route.request().url());
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    if (attempts.length === 1)
+      await route.fulfill({ status: 408, json: { detail: "Timed out" } });
+    else await route.fulfill({ response });
+  });
+  await log.click();
+  await expect(dialog.getByRole("alert")).toHaveText("Timed out");
+  await log.click();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(attempts).toEqual([attempts[0], attempts[0]]);
+  const exported = await (await page.request.get("/api/data/export")).json();
+  const ids = attempts.map((url) => url.split("/").pop());
+  expect(
+    exported.practices.filter((entry: { id: string }) =>
+      ids.includes(entry.id),
+    ),
+  ).toHaveLength(1);
+});
+
+test("editing one saved solution preserves the other and its own creation date", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  const save = async (value: string) => {
+    await code.fill(value);
+    const response = page.waitForResponse(
+      (r) => r.request().method() === "PUT" && r.url().includes("/solutions/"),
+    );
+    await page
+      .getByRole("button", { name: "Save solution", exact: true })
+      .click();
+    await expect(
+      page.getByText("Solution saved.", { exact: true }),
+    ).toBeVisible();
+    return (await response).json();
+  };
+  const first = await save("first solution");
+  await page.getByRole("button", { name: "Add solution", exact: true }).click();
+  const second = await save("second solution");
+  expect(second.id).not.toBe(first.id);
+  const edited = await save("revised second solution");
+  expect(edited).toMatchObject({
+    id: second.id,
+    createdAt: second.createdAt,
+    version: 2,
+  });
+  const rows = await (
+    await page.request.get("/api/problems/1/solutions")
+  ).json();
+  expect(rows).toEqual(expect.arrayContaining([first, edited]));
+});

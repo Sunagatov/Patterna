@@ -4,6 +4,7 @@ import type { SolutionDraft } from "./solutions";
 const prefix = "patterna.solution-draft.v1.";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
+export class DraftTooLong extends Error {}
 export class DraftStorageUnavailable extends Error {}
 
 export interface RecoveredDraft {
@@ -60,6 +61,12 @@ export function writeDraft(
   draft: RecoveredDraft,
   expectedId?: string,
 ) {
+  // Never replace a recoverable draft with one our own reader would reject.
+  if (
+    exceedsTextLimit(draft.draft.code) ||
+    exceedsTextLimit(draft.draft.thoughts)
+  )
+    throw new DraftTooLong();
   const existing = readDraft(storage, problemId);
   if (
     existing &&

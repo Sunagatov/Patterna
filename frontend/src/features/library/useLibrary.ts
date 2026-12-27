@@ -84,15 +84,17 @@ export function useLibrary(initial: Problem[]) {
               body: { id: practiceId, date },
             },
           );
+          // A missing acknowledgement may follow a committed PUT. Keep the ID for retry.
+          if (!data || data.id !== practiceId || data.date !== date)
+            throw new Error("Unexpected practice receipt");
           practiceRetries.current.delete(key);
-          if (data)
-            update(id, (problem) =>
-              problem.history.some((entry) => entry.id === data.id)
-                ? problem
-                : addPractice(problem, data),
-            );
+          update(id, (problem) =>
+            problem.history.some((entry) => entry.id === data.id)
+              ? problem
+              : addPractice(problem, data),
+          );
         } catch (error) {
-          if (error instanceof ApiError && error.status < 500)
+          if (error instanceof ApiError && [409, 422].includes(error.status))
             practiceRetries.current.delete(key);
           throw error;
         }

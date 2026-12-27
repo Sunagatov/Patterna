@@ -84,32 +84,8 @@ export function validateSolution(draft: SolutionDraft): string | null {
     : "Add code or thoughts before saving this solution.";
 }
 
-export function saveSolutionEntry(
-  entries: SavedSolution[],
-  draft: SolutionDraft,
-  problemId: number,
-  id: string,
-  now: string,
-): SavedSolution[] {
-  const error = validateSolution(draft);
-  if (error) throw new Error(error);
-  const existing = entries.find((entry) => entry.id === id);
-  if (existing && existing.problemId !== problemId)
-    throw new Error("This solution belongs to another problem.");
-  const solution: SavedSolution = {
-    ...solutionContent(draft),
-    id,
-    problemId,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  };
-  return existing
-    ? entries.map((entry) => (entry.id === id ? solution : entry))
-    : [...entries, solution];
-}
-
 export const solutionsKey = "patterna.solutions.v1";
-type BrowserStorage = Pick<Storage, "getItem" | "setItem">;
+type BrowserStorage = Pick<Storage, "getItem">;
 
 export function loadSolutions(storage: BrowserStorage): SavedSolution[] {
   const raw = storage.getItem(solutionsKey);
@@ -147,11 +123,4 @@ export function loadSolutions(storage: BrowserStorage): SavedSolution[] {
     ids.add(entry.id);
   }
   return parsed as SavedSolution[];
-}
-
-export function persistSolutions(
-  storage: BrowserStorage,
-  entries: SavedSolution[],
-): void {
-  storage.setItem(solutionsKey, JSON.stringify(entries));
 }
