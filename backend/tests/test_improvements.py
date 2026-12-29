@@ -101,22 +101,24 @@ def test_manual_status_dates_preserve_unknown_history_and_noop_retries(client):
     assert client.get("/api/workspace").json()["problems"][0]["history"] == []
 
 
+def second_problem():
+    return Problem(
+        id=3,
+        title="Égalité",
+        difficulty="Hard",
+        category="Arrays",
+        lc_slug="another",
+        nc_slug="another",
+        lists=["nc250"],
+        list_categories={"nc250": "Arrays"},
+        tags=["a", "b"],
+    )
+
+
 def test_workspace_groups_history_in_order_and_keeps_unpractised_problems(client):
     login(client)
     with owner_database() as db:
-        db.add(
-            Problem(
-                id=3,
-                title="Égalité",
-                difficulty="Hard",
-                category="Arrays",
-                lc_slug="another",
-                nc_slug="another",
-                lists=["nc250"],
-                list_categories={"nc250": "Arrays"},
-                tags=["a", "b"],
-            )
-        )
+        db.add(second_problem())
         db.add_all(
             Practice(id=UUID(int=n), problem_id=1, date=date(2024, 1, day))
             for n, day in [(3, 1), (1, 2), (2, 1)]
@@ -216,6 +218,22 @@ def test_export_restore_round_trip_remaps_problem_ids_and_preserves_timestamps(c
     )
 
 
+@contextmanager
+def recorded_statements():
+    with owner_database() as db:
+        engine = db.get_bind()
+    statements = []
+
+    def count_queries(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.split()[0])
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+
+
 def test_restore_batches_practice_history_without_overwriting_conflicts(client):
     login(client)
     backup = client.get("/api/data/export").json()
@@ -224,17 +242,10 @@ def test_restore_batches_practice_history_without_overwriting_conflicts(client):
         for n in range(1, 502)
     ]
     with owner_database() as db:
-        engine = db.get_bind()
         db.add(Practice(id=UUID(int=501), problem_id=1, date=date(2025, 2, 1)))
         db.commit()
 
-    statements = []
-
-    def count_queries(conn, cursor, statement, parameters, context, executemany):
-        statements.append(statement.split()[0])
-
-    event.listen(engine, "before_cursor_execute", count_queries)
-    try:
+    with recorded_statements() as statements:
         for path, added in (("restore/preview", 500), ("restore", 500), ("restore", 0)):
             statements.clear()
             result = client.post(f"/api/data/{path}", json=backup)
@@ -247,8 +258,6 @@ def test_restore_batches_practice_history_without_overwriting_conflicts(client):
             assert counts["unchanged"] == 500 - added
             if path.endswith("preview"):
                 assert "INSERT" not in statements
-    finally:
-        event.remove(engine, "before_cursor_execute", count_queries)
     stored = client.get("/api/data/export").json()["practices"]
     assert len(stored) == 501
     assert stored[-1]["date"] == "2025-02-01"
@@ -369,3 +378,67 @@ def test_streamed_body_is_bounded_without_a_content_length():
         assert (
             browser.post("/", content=iter([b"x" * 60, b"y" * 60])).status_code == 413
         )
+
+
+def test_browser_import_batches_large_practice_history_and_preserves_defaults(client):
+    login(client)
+    with owner_database() as db:
+        db.add(second_problem())
+        db.commit()
+    prior = {"id": str(uuid4()), "date": "2025-01-02"}
+    assert client.put(f"/api/problems/1/practices/{prior['id']}", json=prior).is_success
+    practices = [
+        {"id": str(uuid4()), "problemId": 1, "date": "2025-01-01"} for _ in range(500)
+    ]
+    payload = {
+        "id": str(uuid4()),
+        "progress": [
+            {"problemId": 1, "needsReview": True},
+            {"problemId": 3, "status": "Unsolved"},
+        ],
+        "practices": [
+            *practices,
+            practices[0],
+            {**prior, "problemId": 1, "date": "2025-02-01"},
+        ],
+        "solutions": [],
+    }
+    with recorded_statements() as queries:
+        response = client.post(
+            "/api/browser-import?include_solutions=false", json=payload
+        )
+    assert response.status_code == 200
+    problem, other = response.json()["problems"]
+    assert other["status"] == "Unsolved" and not other["needsReview"]
+    assert problem["needsReview"] and problem["status"] == "Not started"
+    assert len(problem["history"]) == 501 and problem["history"][-1] == prior
+    assert len(queries) < 20, len(queries)
+
+
+def test_boolean_version_cannot_authorize_a_solution_update(client):
+    backup = saved_work(client)
+    row = backup["solutions"][0]
+    response = client.put(
+        f"/api/problems/1/solutions/{row['id']}",
+        json={**DRAFT, "code": "changed", "version": True},
+    )
+    assert response.status_code == 422
+    assert client.get("/api/problems/1/solutions").json() == [row]
+
+
+@pytest.mark.parametrize(
+    "kind,field,value",
+    [
+        ("practices", "date", 0),
+        ("practices", "date", "2026-01-01T00:00:00Z"),
+        ("solutions", "version", True),
+        ("progress", "problemId", True),
+        (None, "version", True),
+    ],
+)
+def test_backup_rejects_coerced_dates_and_identities(client, kind, field, value):
+    backup = saved_work(client)
+    row = backup[kind][0] if kind else backup
+    row[field] = value
+    for path in ("restore/preview", "restore"):
+        assert client.post("/api/data/" + path, json=backup).status_code == 422

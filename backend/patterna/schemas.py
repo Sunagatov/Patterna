@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     field_validator,
     model_validator,
 )
@@ -75,7 +76,7 @@ class ProgressView(ApiModel):
 
 class StatusChangeView(ApiModel):
     id: UUID
-    problem_id: int
+    problem_id: StrictInt
     from_status: Status
     to_status: Status
     changed_at: AwareDatetime
@@ -91,8 +92,6 @@ class PracticeEntry(ApiModel):
     id: UUID
     date: date
 
-
-class PracticeWrite(PracticeEntry):
     @field_validator("date", mode="before")
     @classmethod
     def require_calendar_date(cls, value):
@@ -103,6 +102,8 @@ class PracticeWrite(PracticeEntry):
             raise ValueError("Use a calendar date in YYYY-MM-DD format")
         return value
 
+
+class PracticeWrite(PracticeEntry):
     @field_validator("date")
     @classmethod
     def check_date(cls, value):
@@ -151,7 +152,7 @@ class SolutionDraft(ApiModel):
 
 
 class SolutionWrite(SolutionDraft):
-    version: int = Field(ge=0, le=MAX_SOLUTION_VERSION)
+    version: StrictInt = Field(ge=0, le=MAX_SOLUTION_VERSION)
 
     @model_validator(mode="after")
     def require_content(self):
@@ -172,7 +173,7 @@ class SolutionWrite(SolutionDraft):
 
 class SolutionRecord(SolutionDraft):
     id: UUID
-    problem_id: int
+    problem_id: StrictInt
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -187,15 +188,15 @@ class ImportedSolution(SolutionRecord):
 
 
 class SolutionView(SolutionRecord):
-    version: int = Field(ge=1, le=MAX_SOLUTION_VERSION)
+    version: StrictInt = Field(ge=1, le=MAX_SOLUTION_VERSION)
 
 
 class ImportedProgress(ProgressPatch):
-    problem_id: int
+    problem_id: StrictInt
 
 
 class ImportedPractice(PracticeWrite):
-    problem_id: int
+    problem_id: StrictInt
 
 
 class ImportPayload(ApiModel):
@@ -211,18 +212,18 @@ class Workspace(ApiModel):
 
 
 class BackupProblem(ApiModel):
-    id: int
+    id: StrictInt
     lc_slug: str = Field(
         min_length=1, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
     )
 
 
 class BackupProgress(ProgressView):
-    problem_id: int
+    problem_id: StrictInt
 
 
 class BackupPractice(PracticeEntry):
-    problem_id: int
+    problem_id: StrictInt
 
 
 class RestoreIssue(ApiModel):
@@ -242,6 +243,14 @@ class BackupDocument(ApiModel):
     status_changes: list[StatusChangeView] = Field(
         default_factory=list, max_length=100000
     )
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def require_integer_version(cls, value):
+        # Literal[1] alone also accepts true through Python equality.
+        if type(value) is not int:
+            raise ValueError("Backup version must be an integer")
+        return value
 
     @model_validator(mode="after")
     def validate_identities(self):

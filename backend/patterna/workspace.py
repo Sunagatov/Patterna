@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from itertools import batched
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -288,6 +289,27 @@ def delete_solution(
     db.commit()
 
 
+def import_records(db: DB, model, entries, key, label):
+    unique = {}
+    for entry in entries:
+        identity = getattr(entry, key)
+        if identity in unique and unique[identity] != entry:
+            raise HTTPException(
+                422,
+                f"The import contains conflicting {label} records for the same ID",
+            )
+        unique[identity] = entry
+    # Multi-row INSERT requires matching keys. Missing progress fields use
+    # their database defaults, independently for status and review.
+    groups = {}
+    for entry in unique.values():
+        values = entry.model_dump(exclude_none=True)
+        groups.setdefault(tuple(values), []).append(values)
+    for records in groups.values():
+        for batch in batched(records, 100):
+            db.execute(insert(model).values(list(batch)).on_conflict_do_nothing())
+
+
 @router.post("/browser-import")
 def import_browser_data(
     body: ImportPayload, db: DB, include_solutions: bool = True
@@ -314,20 +336,6 @@ def import_browser_data(
         (Practice, body.practices, "id", "practice"),
         (Solution, body.solutions, "id", "solution"),
     ]:
-        if not entries:
-            continue
-        unique = {}
-        for entry in entries:
-            identity = getattr(entry, key)
-            if identity in unique and unique[identity] != entry:
-                raise HTTPException(
-                    422,
-                    f"The import contains conflicting {label} records for the same ID",
-                )
-            unique[identity] = entry
-        statement = insert(model).on_conflict_do_nothing()
-        # Optional progress fields can be absent independently.
-        for entry in unique.values():
-            db.execute(statement.values(**entry.model_dump(exclude_none=True)))
+        import_records(db, model, entries, key, label)
     db.commit()
     return snapshot(db, include_solutions)

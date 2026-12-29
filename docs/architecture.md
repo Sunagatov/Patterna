@@ -42,6 +42,13 @@ and conflicts, then inserts missing records transactionally. It never restores
 authentication data or overwrites current records. Requests are limited to
 32 MiB, including streamed bodies.
 
+Browser imports and backup restores insert at most 100 records per SQL
+statement within a single transaction. Browser imports group records by
+supplied fields so an omitted status or review flag keeps its database
+default. JSON problem IDs and solution versions must be integers. Practice
+dates use `YYYY-MM-DD`. New practice entries reject future dates in London.
+Restore can preserve an already recorded date after a clock correction.
+
 Device drafts retain code, thoughts, stable save IDs and the saved version.
 They use same-origin browser storage, contain no authentication credentials,
 and are separate from the explicitly saved account data. Recovery checks the
