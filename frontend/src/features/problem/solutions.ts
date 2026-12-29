@@ -46,6 +46,12 @@ export function solutionContent(solution: SolutionDraft): SolutionDraft {
   };
 }
 
+const draftFields = Object.keys(emptySolution()) as (keyof SolutionDraft)[];
+
+export function sameContent(left: SolutionDraft, right: SolutionDraft) {
+  return draftFields.every((key) => left[key] === right[key]);
+}
+
 function hasThoughtsContent(text: string): boolean {
   let inFence = false;
   for (const line of text.split(/\r\n?|\n/)) {

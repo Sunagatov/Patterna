@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useId,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 const languageOptions = [
   ["Plain text", null],
@@ -60,6 +67,8 @@ export function CodeEditor({
   readOnly: boolean;
   onChange: (code: string) => void;
 }) {
+  const keyboardHelp = useId();
+  const escapePressed = useRef(false);
   const editor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const pendingSelection = useRef<{
@@ -139,8 +148,15 @@ export function CodeEditor({
             <pre>{tokens}</pre>
           </div>
         ) : null}
+        <span className="sr-only" id={keyboardHelp}>
+          Tab indents code. Press Escape then Tab to move to the next control.
+        </span>
         <textarea
           ref={input}
+          aria-describedby={keyboardHelp}
+          onBlur={() => {
+            escapePressed.current = false;
+          }}
           aria-label="Solution code"
           data-highlighted={tokens ? "" : undefined}
           value={code}
@@ -153,7 +169,18 @@ export function CodeEditor({
           onChange={(event) => onChange(event.target.value)}
           onScroll={(event) => syncScroll(event.currentTarget)}
           onKeyDown={(event) => {
-            if (readOnly || event.key !== "Tab" || event.shiftKey) return;
+            const leaveEditor = escapePressed.current;
+            escapePressed.current = event.key === "Escape";
+            if (
+              event.key !== "Tab" ||
+              leaveEditor ||
+              readOnly ||
+              event.shiftKey ||
+              event.ctrlKey ||
+              event.altKey ||
+              event.metaKey
+            )
+              return;
             event.preventDefault();
             const field = event.currentTarget;
             const next = indentCode(

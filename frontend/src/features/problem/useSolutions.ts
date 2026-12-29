@@ -1,5 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { api, errorMessage } from "../../api/client";
+import {
+  deleteSolution,
+  readSolutions,
+  saveSolution,
+} from "./solutionRequests";
+import { errorMessage } from "../../api/client";
 import type { ApiSolution } from "../../api/client";
 import type { SolutionDraft } from "./solutions";
 
@@ -17,11 +22,8 @@ export function useSolutions(initial: ApiSolution[]) {
     const requestGeneration = generation.current;
     setErrors((current) => ({ ...current, [problemId]: "" }));
     try {
-      const { data } = await api.GET("/api/problems/{problem_id}/solutions", {
-        params: { path: { problem_id: problemId } },
-      });
+      const data = await readSolutions(problemId);
       if (requestGeneration !== generation.current) return;
-      if (!data) throw new Error("Missing solutions");
       setEntries((current) => [
         ...current.filter((entry) => entry.problemId !== problemId),
         ...data,
@@ -61,14 +63,12 @@ export function useSolutions(initial: ApiSolution[]) {
     ) => {
       const existing = entries.find((entry) => entry.id === id);
       try {
-        const { data } = await api.PUT(
-          "/api/problems/{problem_id}/solutions/{solution_id}",
-          {
-            params: { path: { problem_id: problemId, solution_id: id } },
-            body: { ...draft, version: baseVersion ?? existing?.version ?? 0 },
-          },
+        const data = await saveSolution(
+          problemId,
+          id,
+          draft,
+          baseVersion ?? existing?.version ?? 0,
         );
-        if (!data) throw new Error("Missing saved solution");
         setEntries((current) =>
           current.some((entry) => entry.id === id)
             ? current.map((entry) => (entry.id === id ? data : entry))
@@ -83,12 +83,7 @@ export function useSolutions(initial: ApiSolution[]) {
       const entry = entries.find((item) => item.id === id);
       if (!entry) return null;
       try {
-        await api.DELETE("/api/problems/{problem_id}/solutions/{solution_id}", {
-          params: {
-            path: { problem_id: entry.problemId, solution_id: id },
-            query: { version: entry.version },
-          },
-        });
+        await deleteSolution(entry);
         setEntries((current) => current.filter((item) => item.id !== id));
         return null;
       } catch (error) {

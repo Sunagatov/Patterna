@@ -72,3 +72,19 @@ current server record. Reopen the current solution before deleting.
 Practice retries keep the same ID for the same problem and date while the
 workspace stays open. Restore previews belong to the open data dialog. Closing
 it releases the selected backup and requires another preview before applying.
+
+Solution reads, saves and deletes each use a 30-second request timeout.
+After a transport failure, server error or invalid success response, the
+client makes one uncached read of that problem's solutions. It accepts a
+save only for the requested ID, problem, content and expected version
+(unchanged or incremented once). It accepts a lost delete response only
+when the ID is absent. A failed read leaves the editor intact. Explicit
+validation and version conflicts stay visible. The client never resends a
+write automatically or allocates a new ID to resolve an uncertain result.
+
+A question response with JSON `null` allows the catalogue fallback. A missing
+response body offers retry, as does a missing status history. An empty history
+array represents a successful read with no entries.
+
+In the code editor, Tab indents the selection. Press Escape followed by Tab
+to move focus forward without editing. Shift+Tab moves focus backward.

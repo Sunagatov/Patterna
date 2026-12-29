@@ -12,7 +12,12 @@ import { Icon } from "../../shared/ui/Icon";
 import { CodeEditor, codeLanguages } from "./CodeEditor";
 import type { FormatRequest, FormatResult } from "./formatCode.worker";
 import { ThoughtsEditor } from "./ThoughtsEditor";
-import { emptySolution, solutionContent, validateSolution } from "./solutions";
+import {
+  emptySolution,
+  solutionContent,
+  sameContent,
+  validateSolution,
+} from "./solutions";
 import type { SavedSolution, SolutionDraft } from "./solutions";
 import type { SolutionsController } from "./useSolutions";
 import { Dialog } from "../../shared/ui/Dialog";
@@ -83,10 +88,7 @@ export function SolutionWorkspace({
   const formatWorker = useRef<Worker | null>(null);
   const formatLanguage = codeLanguages.get(draft.language);
   const selected = entries.find((entry) => entry.id === selectedId);
-  const original = selected ?? emptySolution();
-  const dirty = (Object.keys(draft) as (keyof SolutionDraft)[]).some(
-    (key) => draft[key] !== original[key],
-  );
+  const dirty = !sameContent(draft, selected ?? emptySolution());
   const staleDraft =
     baseVersion !== undefined && baseVersion !== (selected?.version ?? 0);
   const editable = !busy && !formatting && !recovery.entry && !recovery.damaged;

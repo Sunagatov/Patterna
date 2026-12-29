@@ -11,23 +11,23 @@ const date = (value: string) =>
   }).format(new Date(value));
 
 export function StatusHistory({ problem }: { problem: Problem }) {
-  const [entries, setEntries] = useState<
-    components["schemas"]["StatusChangeView"][]
-  >([]);
+  const [entries, setEntries] =
+    useState<components["schemas"]["StatusChangeView"][]>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setEntries(undefined);
+    setError("");
     api
       .GET("/api/problems/{problem_id}/status-history", {
         params: { path: { problem_id: problem.id } },
         signal: controller.signal,
       })
       .then(({ data }) => {
-        if (data && !controller.signal.aborted) {
-          setEntries(data);
-          setError("");
-        }
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data)) throw new Error("Missing status history");
+        setEntries(data);
       })
       .catch((failure) => {
         if (!controller.signal.aborted) setError(errorMessage(failure));
@@ -52,6 +52,8 @@ export function StatusHistory({ problem }: { problem: Problem }) {
             Retry status history
           </button>
         </>
+      ) : !entries ? (
+        <p role="status">Loading status history…</p>
       ) : entries.length ? (
         <ol>
           {entries.map((entry) => (

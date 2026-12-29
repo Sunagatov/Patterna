@@ -382,3 +382,166 @@ test("a missing progress receipt reports an error and allows retry", async ({
   await review.click();
   await expect(review).toHaveAttribute("aria-pressed", String(original));
 });
+
+test("lost solution responses reconcile committed writes and retain newer edits", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  const save = page.getByRole("button", { name: "Save solution", exact: true });
+  const list = "/api/problems/1/solutions";
+  const before = await (await page.request.get(list)).json();
+  const initial = `first ${crypto.randomUUID()}`;
+  const committed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let id = "";
+  await page.route("**/api/problems/1/solutions/*", async (route) => {
+    if (route.request().method() === "PUT" && !id) {
+      const response = await route.fetch();
+      id = (await response.json()).id;
+      committed.resolve();
+      await release.promise;
+      await route.abort("failed");
+    } else if (route.request().method() === "DELETE") {
+      const response = await route.fetch();
+      expect(response.status()).toBe(204);
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await code.fill(initial);
+  await save.click();
+  await committed.promise;
+  await code.fill("later edit");
+  release.resolve();
+  await expect(
+    page.getByText("Earlier edits saved. New edits are unsaved."),
+  ).toBeVisible();
+  await expect(code).toHaveValue("later edit");
+  await save.click();
+  await expect(
+    page.getByText("Solution saved.", { exact: true }),
+  ).toBeVisible();
+  const after = await (await page.request.get(list)).json();
+  expect(after).toHaveLength(before.length + 1);
+  expect(after).toContainEqual(
+    expect.objectContaining({ id, version: 2, code: "later edit" }),
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete selected solution" }).click();
+  await expect(
+    page.getByText("Solution deleted.", { exact: true }),
+  ).toBeVisible();
+  expect(await (await page.request.get(list)).json()).toEqual(before);
+});
+
+test("a mismatched save receipt keeps the draft and retries with its original identity", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  const save = page.getByRole("button", { name: "Save solution", exact: true });
+  await code.fill("keep this draft");
+  let requested = "";
+  await page.route(
+    "**/api/problems/1/solutions/*",
+    async (route) => {
+      requested = route.request().url();
+      await route.fulfill({
+        json: {
+          ...sampleSolution("Wrong record"),
+          code: "keep this draft",
+          version: 1,
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await save.click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(code).toHaveValue("keep this draft");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("patterna.solution-draft.v1.1"),
+    ),
+  ).toContain("keep this draft");
+  const retry = page.waitForRequest((req) => req.method() === "PUT");
+  await save.click();
+  expect((await retry).url()).toBe(requested);
+  await expect(
+    page.getByText("Solution saved.", { exact: true }),
+  ).toBeVisible();
+});
+
+test("empty question and history responses cannot masquerade as missing records", async ({
+  page,
+}) => {
+  const question = "**/api/problems/1/question";
+  await page.route(question, (route) => route.fulfill({ status: 204 }));
+  await page.goto("/problems/concatenation-of-array");
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await page.unroute(question);
+  await retry.click();
+  await expect(page.getByText("Loading question…")).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  const history = "**/api/problems/1/status-history";
+  await page.route(history, (route) => route.fulfill({ status: 204 }));
+  await page.getByRole("button", { name: /^Practice history/ }).click();
+  const retryHistory = page.getByRole("button", {
+    name: "Retry status history",
+  });
+  await expect(retryHistory).toBeVisible();
+  await page.unroute(history);
+  await retryHistory.click();
+  await expect(retryHistory).toHaveCount(0);
+});
+
+test("Tab indents code, Escape then Tab moves forward without editing", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  await code.fill("return 1");
+  await code.press("Home");
+  await code.press("Tab");
+  await expect(code).toHaveValue("  return 1");
+  await code.press("Escape");
+  await code.press("Tab");
+  await expect(code).not.toBeFocused();
+  await expect(code).toHaveValue("  return 1");
+  await page.keyboard.press("Shift+Tab");
+  await expect(code).toBeFocused();
+});
+
+test("a failed delete keeps the saved solution and never replays the request", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  const content = `preserve ${crypto.randomUUID()}`;
+  await code.fill(content);
+  await page
+    .getByRole("button", { name: "Save solution", exact: true })
+    .click();
+  await expect(
+    page.getByText("Solution saved.", { exact: true }),
+  ).toBeVisible();
+  let attempts = 0;
+  await page.route("**/api/problems/1/solutions/*", (route) => {
+    attempts++;
+    return route.abort("failed");
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete selected solution" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(code).toHaveValue(content);
+  expect(attempts).toBe(1);
+  const rows = await (
+    await page.request.get("/api/problems/1/solutions")
+  ).json();
+  expect(rows).toContainEqual(expect.objectContaining({ code: content }));
+});

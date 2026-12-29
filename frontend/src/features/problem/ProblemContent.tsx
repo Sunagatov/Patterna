@@ -27,7 +27,8 @@ export function ProblemContent({ problem }: { problem: Problem }) {
       })
       .then(({ data }) => {
         if (request.signal.aborted) return;
-        setQuestion(data ?? null);
+        if (data === undefined) throw new Error("Missing question response");
+        setQuestion(data);
         setStatus("loaded");
       })
       .catch((failure) => {
