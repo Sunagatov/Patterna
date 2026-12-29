@@ -160,7 +160,8 @@ export function sortProblems(problems: Problem[], sort: SortOrder): Problem[] {
           );
         return (
           (sort === "first-solved" ? 1 : -1) *
-            a.firstSolvedAt.localeCompare(b.firstSolvedAt) || a.id - b.id
+            (Date.parse(a.firstSolvedAt) - Date.parse(b.firstSolvedAt)) ||
+          a.id - b.id
         );
       }
       case "difficulty":

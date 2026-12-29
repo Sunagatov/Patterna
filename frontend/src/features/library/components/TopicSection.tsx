@@ -4,6 +4,9 @@ import type { Problem } from "../types";
 import { TaskRow } from "./TaskRow";
 import type { TaskActions } from "./TaskRow";
 
+export const problemBatchSize = 250;
+const previewSize = 6;
+
 interface TopicTableProps extends TaskActions {
   category: string;
   problems: Problem[];
@@ -56,12 +59,13 @@ export function TopicSection({
   onToggle,
   ...actions
 }: TopicProps) {
-  const [showAll, setShowAll] = useState(false);
+  const [limit, setLimit] = useState(previewSize);
   const panelId = useId();
   const solved = collectionProblems.filter(
     (problem) => problem.status === "Solved",
   ).length;
-  const visible = showAll ? problems : problems.slice(0, 6);
+  const visible = problems.slice(0, limit);
+  const more = Math.min(problemBatchSize, problems.length - visible.length);
 
   return (
     <section className={`topic-group${expanded ? " expanded" : ""}`}>
@@ -99,15 +103,21 @@ export function TopicSection({
         {expanded ? (
           <>
             <ProblemTable category={category} problems={visible} {...actions} />
-            {problems.length > 6 ? (
+            {more > 0 ? (
               <button
                 className="more-problems"
-                onClick={() => setShowAll((current) => !current)}
+                onClick={() => setLimit(limit + more)}
               >
-                {showAll
-                  ? "Show fewer problems"
-                  : `Show ${problems.length - 6} more problems`}
+                Show {more} more {more === 1 ? "problem" : "problems"}
                 <Icon name="chevronDown" />
+              </button>
+            ) : null}
+            {visible.length > previewSize ? (
+              <button
+                className="more-problems"
+                onClick={() => setLimit(previewSize)}
+              >
+                Show fewer problems
               </button>
             ) : null}
           </>

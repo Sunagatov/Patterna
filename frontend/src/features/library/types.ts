@@ -10,7 +10,8 @@ export type TaskStatus = (typeof taskStatuses)[number];
 export type Difficulty = "Easy" | "Medium" | "Hard" | "Very Hard";
 export type StudyListId = components["schemas"]["ProblemView"]["lists"][number];
 export type LibraryListId = StudyListId | "all";
-export type Platform = "LeetCode" | "NeetCode" | "AlgoExpert";
+export const platforms = ["LeetCode", "NeetCode"] as const;
+export type Platform = (typeof platforms)[number];
 
 export interface PracticeEntry {
   id: string;

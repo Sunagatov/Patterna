@@ -13,6 +13,13 @@ React, strict TypeScript and Vite. The OpenAPI-derived types and `openapi-fetch`
 
 The frontend derives filtered results and summary counts from the server workspace. Theme and default-list preferences stay in browser storage. The explicit import reads legacy library and solution keys, compares progress to the original fixture and excludes seeded practice history.
 
+Grouped topics preview six rows. Each expansion adds up to 250 more,
+using the list view batch size. Search, counts and practice selection
+still use the full matching set. Unclassified filtering clears incompatible
+topic labels and retains difficulty, status, platform and review filters.
+Only platforms with catalogue identity fields appear in the filter.
+First-solved sorting compares instants and keeps unknown dates last.
+
 Task routes use `/problems/<leetcode-slug>` and must receive the SPA entry point on direct requests. Vite supplies that fallback and proxies `/api` to the local API. Hosting must preserve the fallback and serve `/api` on the same origin.
 
 The editor reports a save after the database commits. Request failures retain the draft. Thoughts render as React text and elements with support for headings, paragraphs, lists, emphasis and code.

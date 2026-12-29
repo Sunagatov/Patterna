@@ -6,14 +6,18 @@ import {
   CollectionSelector,
   LibraryToolbar,
 } from "./components/LibraryControls";
-import type { SelectionFilter } from "./components/LibraryControls";
 import { FilterDialog } from "./components/FilterDialog";
 import { PracticeDialog } from "./components/PracticeDialog";
 import { ProgressSummary } from "./components/ProgressSummary";
 import { PracticeCalendar } from "./components/PracticeCalendar";
-import { TopicSection, TopicTable } from "./components/TopicSection";
+import {
+  problemBatchSize,
+  TopicSection,
+  TopicTable,
+} from "./components/TopicSection";
 import {
   classificationCoverage,
+  lastPractised,
   practiceQueue,
   problemLabels,
   type PracticeQueue,
@@ -44,8 +48,6 @@ import type { LibraryController } from "./useLibrary";
 type ActiveDialog =
   { kind: "filters" } | { kind: "practice"; problemId: number } | null;
 
-const listViewBatchSize = 250;
-
 export function LibraryPage({
   library,
   active,
@@ -75,7 +77,7 @@ export function LibraryPage({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortOrder>("list");
   const [listView, setListView] = useState(readListView);
-  const [tableLimit, setTableLimit] = useState(listViewBatchSize);
+  const [tableLimit, setTableLimit] = useState(problemBatchSize);
   const [filters, setFilters] = useState<LibraryFilters>(() => ({
     ...emptyFilters(),
     needsReview: new URLSearchParams(location.search).get("review") === "true",
@@ -177,16 +179,9 @@ export function LibraryPage({
     setExpanded(new Set(["Arrays & Hashing"]));
   }
 
-  function removeFilter(key: SelectionFilter, value: string) {
-    applyFilters({
-      ...filters,
-      [key]: filters[key].filter((item) => item !== value),
-    });
-  }
-
   function changeList(next: LibraryListId) {
     setList(next);
-    setTableLimit(listViewBatchSize);
+    setTableLimit(problemBatchSize);
     setExpanded(
       new Set(
         narrowed
@@ -199,7 +194,7 @@ export function LibraryPage({
   function toggleListView() {
     const next = !listView;
     setListView(next);
-    setTableLimit(listViewBatchSize);
+    setTableLimit(problemBatchSize);
     saveListView(next);
   }
 
@@ -289,7 +284,8 @@ export function LibraryPage({
                       className="text-button"
                       onClick={() =>
                         applyFilters({
-                          ...emptyFilters(),
+                          ...filters,
+                          labels: [],
                           classification: "unclassified",
                         })
                       }
@@ -323,13 +319,7 @@ export function LibraryPage({
               }
             />
             {count ? (
-              <ActiveFilters
-                filters={filters}
-                onRemove={removeFilter}
-                onRemoveReview={() =>
-                  applyFilters({ ...filters, needsReview: false })
-                }
-              />
+              <ActiveFilters filters={filters} onChange={applyFilters} />
             ) : null}
             <div className="results-meta">
               <p role="status" aria-live="polite">
@@ -379,11 +369,11 @@ export function LibraryPage({
                     className="button list-view-more"
                     type="button"
                     onClick={() =>
-                      setTableLimit((limit) => limit + listViewBatchSize)
+                      setTableLimit((limit) => limit + problemBatchSize)
                     }
                   >
                     Show{" "}
-                    {Math.min(listViewBatchSize, visible.length - tableLimit)}{" "}
+                    {Math.min(problemBatchSize, visible.length - tableLimit)}{" "}
                     more problems
                   </button>
                 ) : null}
@@ -392,7 +382,7 @@ export function LibraryPage({
               <div className="topic-list">
                 {topics.map((category) => (
                   <TopicSection
-                    key={category}
+                    key={`${list}:${category}`}
                     category={category}
                     problems={visibleGroups.get(category) ?? []}
                     collectionProblems={collectionGroups.get(category) ?? []}
@@ -454,10 +444,7 @@ export function LibraryPage({
                 <h3>{nextProblem.title}</h3>
                 <p>
                   {nextProblem.history.length
-                    ? `Last practised: ${nextProblem.history
-                        .map((entry) => entry.date)
-                        .sort()
-                        .at(-1)}`
+                    ? `Last practised: ${lastPractised(nextProblem)}`
                     : "No dated practice yet"}
                 </p>
                 <p>

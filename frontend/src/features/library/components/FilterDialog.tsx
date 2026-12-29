@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { Icon } from "../../../shared/ui/Icon";
-import { emptyFilters, taskStatuses } from "../types";
-import type { Difficulty, LibraryFilters, Platform } from "../types";
+import { emptyFilters, platforms, taskStatuses } from "../types";
+import type { Difficulty, LibraryFilters } from "../types";
 
 function CheckboxGroup<T extends string>({
   title,
@@ -58,7 +58,7 @@ export function FilterDialog({
 }) {
   const [draft, setDraft] = useState(filters);
   const difficulties: Difficulty[] = ["Easy", "Medium", "Hard", "Very Hard"];
-  const platforms: Platform[] = ["LeetCode", "NeetCode", "AlgoExpert"];
+  const unclassified = draft.classification === "unclassified";
 
   return (
     <Dialog
@@ -71,7 +71,7 @@ export function FilterDialog({
         className="filter-form"
         onSubmit={(event) => {
           event.preventDefault();
-          onApply(draft);
+          onApply(unclassified ? { ...draft, labels: [] } : draft);
         }}
       >
         <div className="filter-body">
@@ -105,8 +105,14 @@ export function FilterDialog({
             className="filter-options status-options"
             onChange={(values) => setDraft({ ...draft, statuses: values })}
           />
-          <fieldset>
+          <fieldset disabled={unclassified}>
             <legend>Topics & approaches</legend>
+            {unclassified ? (
+              <p>
+                Unclassified problems have no topic labels. Applying this filter
+                clears selected labels.
+              </p>
+            ) : null}
             <label className="sr-only" htmlFor="label-match">
               How to match selected labels
             </label>

@@ -94,6 +94,19 @@ describe("practice selection and metadata coverage", () => {
       }),
     ).toBe(false);
   });
+  it("sorts first solves by instant across offsets and fractional seconds", () => {
+    const records = [
+      { ...first, firstSolvedAt: "2026-06-01T10:00:00Z" },
+      { ...second, firstSolvedAt: "2026-06-01T10:00:00.500Z" },
+      { ...third, firstSolvedAt: "2026-06-01T10:30:00+01:00" },
+    ];
+    expect(sortProblems(records, "first-solved").map((p) => p.id)).toEqual([
+      3, 1, 2,
+    ]);
+    expect(sortProblems(records, "first-solved-desc").map((p) => p.id)).toEqual(
+      [2, 1, 3],
+    );
+  });
   it("keeps unknown solved dates last in both sort directions", () => {
     const records = [
       { ...first, firstSolvedAt: "2026-11-01T00:00:00Z" },

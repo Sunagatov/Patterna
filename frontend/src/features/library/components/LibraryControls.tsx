@@ -4,8 +4,7 @@ import { Icon } from "../../../shared/ui/Icon";
 import { studyLists } from "../types";
 import type { LibraryFilters, LibraryListId, SortOrder } from "../types";
 
-export type SelectionFilter =
-  "difficulties" | "statuses" | "labels" | "platforms";
+type SelectionFilter = "difficulties" | "statuses" | "labels" | "platforms";
 
 interface ControlsProps {
   list: LibraryListId;
@@ -189,12 +188,10 @@ export function BackToTopButton() {
 
 export function ActiveFilters({
   filters,
-  onRemove,
-  onRemoveReview,
+  onChange,
 }: {
   filters: LibraryFilters;
-  onRemove: (key: SelectionFilter, value: string) => void;
-  onRemoveReview: () => void;
+  onChange: (filters: LibraryFilters) => void;
 }) {
   const keys: SelectionFilter[] = [
     "difficulties",
@@ -202,6 +199,10 @@ export function ActiveFilters({
     "labels",
     "platforms",
   ];
+  const coverage =
+    filters.classification === "unclassified"
+      ? "Unclassified"
+      : "With topic information";
   return (
     <div className="active-filters">
       {keys.flatMap((key) =>
@@ -209,7 +210,12 @@ export function ActiveFilters({
           <button
             className="filter-chip"
             key={`${key}:${value}`}
-            onClick={() => onRemove(key, value)}
+            onClick={() =>
+              onChange({
+                ...filters,
+                [key]: filters[key].filter((item) => item !== value),
+              })
+            }
             aria-label={`Remove ${value} filter`}
           >
             {value}
@@ -220,7 +226,7 @@ export function ActiveFilters({
       {filters.needsReview ? (
         <button
           className="filter-chip"
-          onClick={onRemoveReview}
+          onClick={() => onChange({ ...filters, needsReview: false })}
           aria-label="Remove Needs review filter"
         >
           <Icon name="bookmark" />
@@ -232,11 +238,14 @@ export function ActiveFilters({
         <span className="match-caption">Match {filters.labelMatch} labels</span>
       ) : null}
       {filters.classification && filters.classification !== "all" ? (
-        <span className="filter-chip">
-          {filters.classification === "unclassified"
-            ? "Unclassified"
-            : "With topic information"}
-        </span>
+        <button
+          className="filter-chip"
+          aria-label={`Remove ${coverage} filter`}
+          onClick={() => onChange({ ...filters, classification: "all" })}
+        >
+          {coverage}
+          <Icon name="x" />
+        </button>
       ) : null}
     </div>
   );

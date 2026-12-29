@@ -259,3 +259,49 @@ test("a preview cannot masquerade as a completed restore", async ({ page }) => {
     page.getByRole("heading", { name: "Restore completed" }),
   ).toBeVisible();
 });
+
+test("a large topic expands in batches and filtered practice keeps its scope", async ({
+  page,
+}) => {
+  // Exercise the large single-topic list without changing the shared test catalogue.
+  await page.route("**/api/workspace*", async (route) => {
+    const response = await route.fetch();
+    const workspace = await response.json();
+    const template = workspace.problems[0];
+    workspace.problems = Array.from({ length: 268 }, (_, index) => ({
+      ...template,
+      id: 1000 + index,
+      lcSlug: "example-" + index,
+      title: "Example " + index,
+      category: "Uncategorized",
+      tags: [],
+      listCategories: {},
+      difficulty: index === 0 ? "Hard" : "Easy",
+      needsReview: true,
+    }));
+    await route.fulfill({ json: workspace });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: /^Uncategorized/ }).click();
+  const rows = page.locator("tbody tr");
+  await expect(rows).toHaveCount(6);
+  await page.getByRole("button", { name: /Show \d+ more problems/ }).click();
+  await expect(rows).toHaveCount(256);
+  await page.getByRole("button", { name: "Show 12 more problems" }).click();
+  await expect(rows).toHaveCount(268);
+  await page.getByRole("button", { name: "Show fewer problems" }).click();
+  await expect(rows).toHaveCount(6);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Hard", exact: true }).check();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.getByRole("button", { name: "Show unclassified" }).click();
+  await expect(rows).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Remove Unclassified filter" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove Hard filter" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Practise next" }).click();
+  await expect(page.getByRole("dialog")).toContainText("1 eligible");
+});
