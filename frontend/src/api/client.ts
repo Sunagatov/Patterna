@@ -20,8 +20,27 @@ export const api = createClient<paths>({
   headers: { "X-Patterna-Request": "1" },
 });
 api.use({
-  async onResponse({ response }) {
-    if (response.ok) return;
+  onRequest({ request, schemaPath }) {
+    const bulk =
+      schemaPath.startsWith("/api/data/") ||
+      schemaPath === "/api/browser-import";
+    return new Request(request, {
+      signal: AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(bulk ? 120_000 : 30_000),
+      ]),
+      redirect: "error",
+    });
+  },
+  async onResponse({ request, schemaPath, response }) {
+    // 202 and 206 do not prove a completed mutation or a complete read.
+    if (response.ok) {
+      const noContent =
+        request.method === "DELETE" || schemaPath === "/api/session";
+      if (response.status !== (noContent ? 204 : 200))
+        throw new Error("Unexpected API status");
+      return;
+    }
     const body: unknown = await response
       .clone()
       .json()
@@ -56,6 +75,13 @@ export async function loadWorkspace(
     signal,
     params: { query: { include_solutions: false } },
   });
-  if (!data) throw new Error("Missing workspace");
+  requireWorkspace(data);
   return data;
+}
+
+export function requireWorkspace(
+  data: ApiWorkspace | undefined,
+): asserts data is ApiWorkspace {
+  if (!Array.isArray(data?.problems) || !Array.isArray(data.solutions))
+    throw new Error("Missing workspace");
 }

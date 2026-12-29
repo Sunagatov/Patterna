@@ -91,6 +91,31 @@ test("an old lazy-load response cannot hide newly restored solutions", async ({
     .getByRole("banner")
     .getByRole("link", { name: "Patterna home" })
     .click();
+  const title = await restoreSolution(page);
+  release();
+  await reopenRestored(page, isMobile, title);
+});
+
+test("a committed restore invalidates cached solutions even if refreshing progress fails", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Patterna home" })
+    .click();
+  await page.route("**/api/workspace*", (route) => route.abort("failed"), {
+    times: 1,
+  });
+  const title = await restoreSolution(page);
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Restore completed",
+  );
+  await reopenRestored(page, isMobile, title);
+});
+
+async function restoreSolution(page: Page) {
   const backup = await (await page.request.get("/api/data/export")).json();
   const title = `Restored during loading ${test.info().project.name} ${crypto.randomUUID().slice(0, 8)}`;
   backup.solutions.push({ ...sampleSolution(title), version: 1 });
@@ -107,7 +132,10 @@ test("an old lazy-load response cannot hide newly restored solutions", async ({
     page.getByRole("heading", { name: "Restore completed", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Working…", { exact: true })).toHaveCount(0);
-  release();
+  return title;
+}
+
+async function reopenRestored(page: Page, isMobile: boolean, title: string) {
   await page.getByRole("button", { name: "Close your data" }).click();
   await page
     .getByRole("link", { name: "Concatenation of Array", exact: true })
@@ -116,7 +144,7 @@ test("an old lazy-load response cannot hide newly restored solutions", async ({
   await expect(
     page.getByRole("button", { name: title, exact: true }),
   ).toBeVisible();
-});
+}
 
 test("recovering a stale draft cannot delete a newer saved version", async ({
   page,
@@ -544,4 +572,54 @@ test("a failed delete keeps the saved solution and never replays the request", a
     await page.request.get("/api/problems/1/solutions")
   ).json();
   expect(rows).toContainEqual(expect.objectContaining({ code: content }));
+});
+
+test("reverting during an outstanding save keeps the latest device draft", async ({
+  page,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  const save = page.getByRole("button", { name: "Save solution", exact: true });
+  await code.fill("original");
+  await save.click();
+  await expect(
+    page.getByText("Solution saved.", { exact: true }),
+  ).toBeVisible();
+  const committed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/problems/1/solutions/*",
+    async (route) => {
+      const response = await route.fetch();
+      committed.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await code.fill("replacement");
+  await save.click();
+  await committed.promise;
+  try {
+    await code.fill("original");
+    await expect(
+      page.getByText("Unsaved changes", { exact: true }),
+    ).toBeVisible();
+    const saved = await page.evaluate(() =>
+      JSON.parse(
+        localStorage.getItem("patterna.solution-draft.v1.1") ?? "null",
+      ),
+    );
+    expect(saved?.draft.code).toBe("original");
+  } finally {
+    release.resolve();
+  }
+  await expect(
+    page.getByText("Earlier edits saved. New edits are unsaved."),
+  ).toBeVisible();
+  await save.click();
+  await expect(
+    page.getByText("Solution saved.", { exact: true }),
+  ).toBeVisible();
 });

@@ -6,6 +6,35 @@ import { Dialog } from "../../../shared/ui/Dialog";
 type Backup = components["schemas"]["BackupDocument"];
 type Report = components["schemas"]["RestoreReport"];
 
+const sections = [
+  ["progress", "Progress"],
+  ["practices", "Practice"],
+  ["solutions", "Solutions"],
+  ["statusChanges", "Status history"],
+] as const;
+
+function requireReport(
+  data: Report | undefined,
+  applied: boolean,
+): asserts data is Report {
+  if (
+    data?.applied !== applied ||
+    sections.some(([key]) => {
+      const counts = data[key];
+      return (
+        !counts ||
+        ![
+          counts.added,
+          counts.unchanged,
+          counts.conflicts,
+          counts.unavailable,
+        ].every((n) => Number.isSafeInteger(n) && n >= 0)
+      );
+    })
+  )
+    throw new Error("Incomplete restore report");
+}
+
 export function DataTools({ onRestored }: { onRestored: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   return (
@@ -72,7 +101,7 @@ function DataDialog({
       const { data } = await api.POST("/api/data/restore/preview", {
         body: candidate,
       });
-      if (!data) throw new Error("Missing preview");
+      requireReport(data, false);
       setBackup(candidate);
       setReport(data);
     } catch (failure) {
@@ -87,7 +116,7 @@ function DataDialog({
     setError("");
     try {
       const { data } = await api.POST("/api/data/restore", { body: backup });
-      if (!data) throw new Error("Missing restore result");
+      requireReport(data, true);
       setReport(data);
       setBackup(null);
       try {
@@ -161,14 +190,7 @@ function DataDialog({
                   </tr>
                 </thead>
                 <tbody>
-                  {(
-                    [
-                      ["progress", "Progress"],
-                      ["practices", "Practice"],
-                      ["solutions", "Solutions"],
-                      ["statusChanges", "Status history"],
-                    ] as const
-                  ).map(([key, label]) => (
+                  {sections.map(([key, label]) => (
                     <tr key={key}>
                       <th>{label}</th>
                       <td>{report[key].added}</td>

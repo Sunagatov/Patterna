@@ -195,3 +195,67 @@ test("library search, filters and theme work without horizontal overflow", async
   await expect(page.getByLabel("Owner password")).toBeVisible();
   expect((await page.request.get("/api/workspace")).status()).toBe(401);
 });
+
+test("unexpected sign-out receipt cannot hide an active session", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/session",
+    (route) => route.fulfill({ status: 202 }),
+    { times: 1 },
+  );
+  const logout = page.getByRole("button", { name: "Sign out" });
+  await logout.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Try again" }),
+  ).toBeVisible();
+  expect((await page.request.get("/api/workspace")).status()).toBe(200);
+  await logout.click();
+  await expect(page.getByLabel("Owner password")).toBeVisible();
+  expect((await page.request.get("/api/workspace")).status()).toBe(401);
+});
+
+test("a partial library response offers retry without displaying incomplete progress", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/workspace*",
+    (route) =>
+      route.fulfill({ status: 206, json: { problems: [], solutions: [] } }),
+    { times: 1 },
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Retry", exact: true })
+    .click({ timeout: 5000 });
+  await expect(
+    page.getByRole("link", { name: "Concatenation of Array", exact: true }),
+  ).toBeVisible();
+});
+
+test("a preview cannot masquerade as a completed restore", async ({ page }) => {
+  const backup = await (await page.request.get("/api/data/export")).json();
+  const preview = await page.request.post("/api/data/restore/preview", {
+    data: backup,
+    headers: { "X-Patterna-Request": "1" },
+  });
+  expect(preview.status()).toBe(200);
+  await page.route(
+    "**/api/data/restore",
+    (route) => route.fulfill({ response: preview }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Your data" }).click();
+  await page.getByLabel("Choose backup").setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  const restore = page.getByRole("button", { name: "Restore missing records" });
+  await restore.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await restore.click();
+  await expect(
+    page.getByRole("heading", { name: "Restore completed" }),
+  ).toBeVisible();
+});

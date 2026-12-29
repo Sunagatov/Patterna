@@ -76,7 +76,21 @@ Practice retries keep the same ID for the same problem and date while the
 workspace stays open. Restore previews belong to the open data dialog. Closing
 it releases the selected backup and requires another preview before applying.
 
-Solution reads, saves and deletes each use a 30-second request timeout.
+The typed client combines cancellation with a 30-second request timeout.
+Browser import and portable backup operations get two minutes for larger
+payloads. The client rejects redirects and checks the expected HTTP status
+before using a response. Session changes and deletes require 204. JSON
+operations require 200. A partial response cannot confirm deletion.
+
+A restore preview must report that it has not been applied. A completed
+restore must confirm application. Both must include counts for each record
+type. After confirmation the client invalidates cached solutions before
+refreshing progress, so a failed refresh cannot hide restored solutions.
+
+A pending or unconfirmed save keeps device draft protection active even
+when the owner types the previous saved text again. Once the save succeeds,
+the editor compares the latest text against the acknowledged content.
+
 After a transport failure, server error or invalid success response, the
 client makes one uncached read of that problem's solutions. It accepts a
 save only for the requested ID, problem, content and expected version

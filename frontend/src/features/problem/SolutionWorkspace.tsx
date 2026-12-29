@@ -88,7 +88,11 @@ export function SolutionWorkspace({
   const formatWorker = useRef<Worker | null>(null);
   const formatLanguage = codeLanguages.get(draft.language);
   const selected = entries.find((entry) => entry.id === selectedId);
-  const dirty = !sameContent(draft, selected ?? emptySolution());
+  // Until the write is acknowledged, even reverting to the old server
+  // value is a new edit. Keep its device copy and navigation guard.
+  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
+  const dirty =
+    saveUnconfirmed || !sameContent(draft, selected ?? emptySolution());
   const staleDraft =
     baseVersion !== undefined && baseVersion !== (selected?.version ?? 0);
   const editable = !busy && !formatting && !recovery.entry && !recovery.damaged;
@@ -107,6 +111,7 @@ export function SolutionWorkspace({
     }[notice];
 
   function releaseDraft() {
+    setSaveUnconfirmed(false);
     persistenceActive.current = false;
     recoverySnapshot.current = null;
     setDeviceSaved(false);
@@ -248,6 +253,7 @@ export function SolutionWorkspace({
     const id = selectedId ?? (newId.current ??= crypto.randomUUID());
     setNotice(null);
     setError("");
+    setSaveUnconfirmed(true);
     setOperation("save");
     const failure = await solutions.save(problemId, id, draft, baseVersion);
     setOperation(null);
@@ -255,6 +261,7 @@ export function SolutionWorkspace({
       setError(failure);
       return;
     }
+    setSaveUnconfirmed(false);
     setSelectedId(id);
     setBaseVersion(undefined);
     setError("");

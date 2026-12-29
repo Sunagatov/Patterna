@@ -3,7 +3,13 @@ import { LibraryHeader, SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { useTheme } from "./useTheme";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, errorMessage, loadWorkspace } from "../api/client";
+import {
+  api,
+  ApiError,
+  errorMessage,
+  loadWorkspace,
+  requireWorkspace,
+} from "../api/client";
 import type { ApiWorkspace } from "../api/client";
 import { readBrowserImport, rememberBrowserImport } from "../api/browserImport";
 import { SignIn } from "./SignIn";
@@ -182,7 +188,7 @@ function WorkspaceApp({
                     body: payload,
                     params: { query: { include_solutions: false } },
                   });
-                  if (!data) throw new Error("Missing import result");
+                  requireWorkspace(data);
                   library.replaceProblems(data.problems);
                   solutions.replaceEntries(data.solutions);
                   setImported(true);
@@ -213,9 +219,10 @@ function WorkspaceApp({
         library={library}
         active={!detailRoute}
         onRestored={async () => {
+          // The restore committed even if the separate progress refresh fails.
+          solutions.replaceEntries([]);
           const data = await loadWorkspace();
           library.replaceProblems(data.problems);
-          solutions.replaceEntries([]);
         }}
       />
       {detailRoute && busy ? (

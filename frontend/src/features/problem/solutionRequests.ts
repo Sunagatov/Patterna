@@ -3,12 +3,9 @@ import type { ApiSolution } from "../../api/client";
 import { sameContent } from "./solutions";
 import type { SolutionDraft } from "./solutions";
 
-const timeout = () => AbortSignal.timeout(30_000);
-
 export async function readSolutions(problemId: number) {
   const { data } = await api.GET("/api/problems/{problem_id}/solutions", {
     params: { path: { problem_id: problemId } },
-    signal: timeout(),
     cache: "no-store",
   });
   if (
@@ -49,7 +46,6 @@ export async function saveSolution(
       {
         params: { path: { problem_id: problemId, solution_id: id } },
         body: { ...draft, version },
-        signal: timeout(),
       },
     );
     if (!matches(data)) throw new Error("Unexpected solution receipt");
@@ -63,17 +59,12 @@ export async function saveSolution(
 
 export async function deleteSolution({ problemId, id, version }: ApiSolution) {
   try {
-    const { response } = await api.DELETE(
-      "/api/problems/{problem_id}/solutions/{solution_id}",
-      {
-        params: {
-          path: { problem_id: problemId, solution_id: id },
-          query: { version },
-        },
-        signal: timeout(),
+    await api.DELETE("/api/problems/{problem_id}/solutions/{solution_id}", {
+      params: {
+        path: { problem_id: problemId, solution_id: id },
+        query: { version },
       },
-    );
-    if (response.status !== 204) throw new Error("Unexpected delete receipt");
+    });
   } catch (failure) {
     if (await reconcile(problemId, id, failure)) throw failure;
   }
