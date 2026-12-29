@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, event
 from test_api import DRAFT, PASSWORD, login
 
 from patterna.auth import database
@@ -214,6 +214,64 @@ def test_export_restore_round_trip_remaps_problem_ids_and_preserves_timestamps(c
         repeated[kind]["added"] == 0 and repeated[kind]["unchanged"] == 1
         for kind in ["progress", "practices", "solutions", "statusChanges"]
     )
+
+
+def test_restore_batches_practice_history_without_overwriting_conflicts(client):
+    login(client)
+    backup = client.get("/api/data/export").json()
+    backup["practices"] = [
+        {"id": str(UUID(int=n)), "problemId": 1, "date": "2025-01-01"}
+        for n in range(1, 502)
+    ]
+    with owner_database() as db:
+        engine = db.get_bind()
+        db.add(Practice(id=UUID(int=501), problem_id=1, date=date(2025, 2, 1)))
+        db.commit()
+
+    statements = []
+
+    def count_queries(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.split()[0])
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        for path, added in (("restore/preview", 500), ("restore", 500), ("restore", 0)):
+            statements.clear()
+            result = client.post(f"/api/data/{path}", json=backup)
+            assert result.status_code == 200
+            counts = result.json()["practices"]
+            assert counts["conflicts"] == 1
+            assert result.json()["issues"][0]["kind"] == "practices"
+            assert len(statements) < 20, len(statements)
+            assert counts["added"] == added
+            assert counts["unchanged"] == 500 - added
+            if path.endswith("preview"):
+                assert "INSERT" not in statements
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    stored = client.get("/api/data/export").json()["practices"]
+    assert len(stored) == 501
+    assert stored[-1]["date"] == "2025-02-01"
+
+
+def test_restore_rolls_back_if_a_skipped_record_disappears(client):
+    backup = saved_work(client)
+    original = backup["practices"][0]
+    backup["practices"].append({**original, "id": str(uuid4())})
+    with owner_database() as db:
+        engine = db.get_bind()
+
+    def remove_conflict(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("INSERT INTO practices"):
+            conn.execute(delete(Practice).where(Practice.id == UUID(original["id"])))
+
+    event.listen(engine, "after_cursor_execute", remove_conflict)
+    try:
+        response = client.post("/api/data/restore", json=backup)
+        assert response.status_code == 409
+    finally:
+        event.remove(engine, "after_cursor_execute", remove_conflict)
+    assert client.get("/api/data/export").json()["practices"] == [original]
 
 
 def test_restore_keeps_conflicting_solutions_and_progress(client):

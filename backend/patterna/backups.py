@@ -1,8 +1,9 @@
 """Portable owner data; restores only add records and never replace existing work."""
 
 from datetime import UTC, datetime
+from itertools import batched
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -58,9 +59,69 @@ def export_data(db: DB) -> BackupDocument:
     )
 
 
+def existing_records(db: DB, model, key, records, apply):
+    """Read only records not added by this restore, including concurrent inserts."""
+    if not records:
+        return {}
+    column = getattr(model, key)
+    remaining = set(records)
+    if apply:
+        inserted = db.scalars(
+            insert(model)
+            .values(list(records.values()))
+            .on_conflict_do_nothing(index_elements=[column])
+            .returning(column)
+        )
+        remaining.difference_update(inserted)
+    if not remaining:
+        return {}
+    rows = db.execute(select(model.__table__).where(column.in_(remaining))).mappings()
+    existing = {row[key]: row for row in rows}
+    if apply and len(existing) != len(remaining):
+        # Another session deleted a conflicting row after INSERT skipped it.
+        raise HTTPException(
+            409, "Data changed during restore. Preview the backup again."
+        )
+    return existing
+
+
+def restore_entries(db: DB, report: RestoreReport, name, model, entries, problems):
+    counts = getattr(report, name)
+    key = "problem_id" if model is Progress else "id"
+    # Bound parameters and memory, particularly for full solution bodies.
+    for batch in batched(entries, 100):
+        mapped = []
+        for item in batch:
+            slug, target = problems[item.problem_id]
+            values = item.model_dump()
+            values["problem_id"] = target
+            mapped.append((slug, values))
+
+        records = {v[key]: v for _, v in mapped if v["problem_id"] is not None}
+        existing = existing_records(db, model, key, records, report.applied)
+        # Retain backup order for the bounded issue list.
+        for slug, values in mapped:
+            if values["problem_id"] is None:
+                counts.unavailable += 1
+                reason = "Problem is absent from this catalogue"
+            elif values[key] not in existing:
+                counts.added += 1
+                continue
+            elif existing[values[key]] == values:
+                counts.unchanged += 1
+                continue
+            else:
+                counts.conflicts += 1
+                reason = "Existing record differs and will be kept"
+            if len(report.issues) < 100:
+                report.issues.append(
+                    RestoreIssue(kind=name, problem=slug, reason=reason)
+                )
+
+
 def restore(body: BackupDocument, db: DB, apply: bool) -> RestoreReport:
-    catalogue = {p.lc_slug: p.id for p in db.scalars(select(Problem))}
-    identities = {p.id: p.lc_slug for p in body.problems}
+    catalogue = dict(db.execute(select(Problem.lc_slug, Problem.id)).tuples().all())
+    problems = {p.id: (p.lc_slug, catalogue.get(p.lc_slug)) for p in body.problems}
     report = RestoreReport(
         progress=RestoreCounts(),
         practices=RestoreCounts(),
@@ -68,56 +129,13 @@ def restore(body: BackupDocument, db: DB, apply: bool) -> RestoreReport:
         status_changes=RestoreCounts(),
         applied=apply,
     )
-    for name, model, entries, key in [
-        ("progress", Progress, body.progress, "problem_id"),
-        ("practices", Practice, body.practices, "id"),
-        ("solutions", Solution, body.solutions, "id"),
-        ("status_changes", StatusChange, body.status_changes, "id"),
+    for name, model in [
+        ("progress", Progress),
+        ("practices", Practice),
+        ("solutions", Solution),
+        ("status_changes", StatusChange),
     ]:
-        counts = getattr(report, name)
-        for item in entries:
-            slug = identities[item.problem_id]
-            target = catalogue.get(slug)
-            if target is None:
-                counts.unavailable += 1
-                if len(report.issues) < 100:
-                    report.issues.append(
-                        RestoreIssue(
-                            kind=name,
-                            problem=slug,
-                            reason="Problem is absent from this catalogue",
-                        )
-                    )
-                continue
-            values = item.model_dump()
-            values["problem_id"] = target
-            identity = values[key]
-            existing = db.get(model, identity)
-            if existing is None and apply:
-                inserted = db.scalar(
-                    insert(model)
-                    .values(**values)
-                    .on_conflict_do_nothing()
-                    .returning(getattr(model, key))
-                )
-                if inserted is None:
-                    existing = db.get(model, identity)
-            if existing is None:
-                counts.added += 1
-            elif all(
-                getattr(existing, field) == value for field, value in values.items()
-            ):
-                counts.unchanged += 1
-            else:
-                counts.conflicts += 1
-                if len(report.issues) < 100:
-                    report.issues.append(
-                        RestoreIssue(
-                            kind=name,
-                            problem=slug,
-                            reason="Existing record differs and will be kept",
-                        )
-                    )
+        restore_entries(db, report, name, model, getattr(body, name), problems)
     if apply:
         db.commit()
     return report
