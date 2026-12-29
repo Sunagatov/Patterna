@@ -48,6 +48,9 @@ supplied fields so an omitted status or review flag keeps its database
 default. JSON problem IDs and solution versions must be integers. Practice
 dates use `YYYY-MM-DD`. New practice entries reject future dates in London.
 Restore can preserve an already recorded date after a clock correction.
+Review flags must be JSON booleans. Timestamps must remain within years
+1 through 9999 after conversion to UTC. This prevents an import or restore
+from creating PostgreSQL records that the API cannot read back.
 
 Device drafts retain code, thoughts, stable save IDs and the saved version.
 They use same-origin browser storage, contain no authentication credentials,

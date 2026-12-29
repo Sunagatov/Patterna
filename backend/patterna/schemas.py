@@ -1,5 +1,5 @@
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     field_validator,
     model_validator,
@@ -42,9 +43,15 @@ class ApiModel(BaseModel):
 
     @field_validator("*")
     @classmethod
-    def reject_null_bytes(cls, value):
+    def validate_storage_values(cls, value):
         if isinstance(value, str) and "\x00" in value:
             raise ValueError("Text cannot contain null bytes")
+        if isinstance(value, datetime):
+            # PostgreSQL can store UTC years that Python cannot read back.
+            try:
+                value.astimezone(UTC)
+            except OverflowError:
+                raise ValueError("Timestamp falls outside the UTC range") from None
         return value
 
 
@@ -58,7 +65,7 @@ class Login(ApiModel):
 
 class ProgressPatch(ApiModel):
     status: Status | None = None
-    needs_review: bool | None = None
+    needs_review: StrictBool | None = None
 
     @model_validator(mode="after")
     def require_change(self):
@@ -69,7 +76,7 @@ class ProgressPatch(ApiModel):
 
 class ProgressView(ApiModel):
     status: Status
-    needs_review: bool
+    needs_review: StrictBool
     first_solved_at: AwareDatetime | None = None
     status_changed_at: AwareDatetime | None = None
 

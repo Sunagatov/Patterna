@@ -442,3 +442,36 @@ def test_backup_rejects_coerced_dates_and_identities(client, kind, field, value)
     row[field] = value
     for path in ("restore/preview", "restore"):
         assert client.post("/api/data/" + path, json=backup).status_code == 422
+
+
+def test_restore_rejects_unreadable_utc_timestamps_before_inserting(client):
+    backup = saved_work(client)
+    row = backup["solutions"][0]
+    original = row.copy()
+    row["id"] = str(uuid4())
+    for timestamp in ("0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"):
+        row["createdAt"] = timestamp
+        for path in ("restore/preview", "restore"):
+            assert client.post("/api/data/" + path, json=backup).status_code == 422
+    assert client.get("/api/data/export").json()["solutions"] == [original]
+    row["createdAt"] = "2026-07-01T11:00:00+01:00"
+    assert client.post("/api/data/restore", json=backup).status_code == 200
+    restored = client.get("/api/data/export").json()["solutions"]
+    assert any(s["createdAt"] == "2026-07-01T10:00:00Z" for s in restored)
+
+
+def test_review_flag_requires_a_json_boolean_across_writes(client):
+    backup = saved_work(client)
+    patch = {"needsReview": "off"}
+    assert client.patch("/api/problems/1/progress", json=patch).status_code == 422
+    backup["progress"][0].update(patch)
+    for path in ("restore/preview", "restore"):
+        assert client.post("/api/data/" + path, json=backup).status_code == 422
+    payload = {
+        "id": str(uuid4()),
+        "progress": [{"problemId": 1, **patch}],
+        "practices": [],
+        "solutions": [],
+    }
+    assert client.post("/api/browser-import", json=payload).status_code == 422
+    assert client.get("/api/data/export").json()["progress"][0]["needsReview"] is True
