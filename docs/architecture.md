@@ -68,6 +68,12 @@ new imports must preserve existing identities and progress.
 
 The library query aggregates practice entries by problem, ordered by date and
 ID. Joining that history to the catalogue keeps unpractised problems visible.
+PostgreSQL sends one ordered JSON array of compact rows to the API. The
+query and decoder derive column order from the same projection. Each row
+is validated as a named problem before the API returns the usual JSON
+objects. The library read uses one catalogue statement after the session
+check, without caching personal state.
+
 The editor checks the device draft size before replacing the last readable
 copy. A recovered draft based on an older solution version cannot delete the
 current server record. Reopen the current solution before deleting.

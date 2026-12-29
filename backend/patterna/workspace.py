@@ -4,8 +4,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import TypeAdapter
-from sqlalchemy import Text, cast, delete, func, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 
 from .auth import DB, require_owner
@@ -36,9 +35,6 @@ from .schemas import (
 router = APIRouter(
     prefix="/api", dependencies=[Depends(require_owner)], tags=["workspace"]
 )
-
-
-_problem_views = TypeAdapter(list[ProblemView])
 
 
 def _workspace_problems():
@@ -75,16 +71,21 @@ def _workspace_problems():
         .outerjoin(history, history.c.problem_id == Problem.id)
         .subquery()
     )
-    # Send the projection directly to Pydantic without building thousands of ORM objects.
-    catalog = func.json_agg(aggregate_order_by(rows.table_valued(), rows.c.id))
-    return select(cast(catalog, Text))
+    # Derive both orders from the projection so PostgreSQL can send compact
+    # rows without repeating every field name thousands of times.
+    values = func.json_build_array(*rows.c)
+    catalog = func.json_agg(aggregate_order_by(values, rows.c.id))
+    return select(catalog), rows.c.keys()
 
 
-_PROBLEMS = _workspace_problems()
+_PROBLEMS, _PROBLEM_FIELDS = _workspace_problems()
 
 
 def snapshot(db: DB, include_solutions: bool = True) -> Workspace:
-    problems = _problem_views.validate_json(db.scalar(_PROBLEMS) or "[]")
+    problems = [
+        ProblemView.model_validate(dict(zip(_PROBLEM_FIELDS, row, strict=True)))
+        for row in db.scalar(_PROBLEMS) or []
+    ]
     solutions = (
         [
             SolutionView.model_validate(solution)

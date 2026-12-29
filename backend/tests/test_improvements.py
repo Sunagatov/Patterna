@@ -125,7 +125,10 @@ def test_workspace_groups_history_in_order_and_keeps_unpractised_problems(client
         )
         db.commit()
 
-    payload = client.get("/api/workspace?include_solutions=false").json()
+    with recorded_statements() as statements:
+        payload = client.get("/api/workspace?include_solutions=false").json()
+    # One session check and one catalogue query, independent of practice count.
+    assert statements == ["SELECT", "SELECT"]
     first, last = payload["problems"]
     assert [first["id"], last["id"]] == [1, 3]
     assert first["history"] == [
@@ -133,6 +136,9 @@ def test_workspace_groups_history_in_order_and_keeps_unpractised_problems(client
         for n, day in [(2, 1), (3, 1), (1, 2)]
     ]
     assert last["title"] == "Égalité"
+    assert last["difficulty"] == "Hard" and last["category"] == "Arrays"
+    assert last["lists"] == ["nc250"] and last["tags"] == ["a", "b"]
+    assert last["lcSlug"] == "another" and last["ncSlug"] == "another"
     assert last["listCategories"] == {"nc250": "Arrays"}
     assert last["status"] == "Not started"
     assert last["needsReview"] is False
