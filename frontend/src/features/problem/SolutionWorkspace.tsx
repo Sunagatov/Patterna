@@ -1,6 +1,7 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   readDraft,
+  requireCurrentDraft,
   writeDraft,
   discardDraft,
   DraftStorageUnavailable,
@@ -78,13 +79,14 @@ export function SolutionWorkspace({
   const [deviceSaved, setDeviceSaved] = useState(false);
   const persistenceActive = useRef(false);
   const [writerId] = useState(() => crypto.randomUUID());
-  const expectedDraftId = useRef(recovery.entry?.writerId);
+  const recoverySnapshot = useRef<RecoveredDraft | null>(null);
   const formatWorker = useRef<Worker | null>(null);
   const formatLanguage = codeLanguages.get(draft.language);
   const selected = entries.find((entry) => entry.id === selectedId);
-  const dirty =
-    JSON.stringify(draft) !==
-    JSON.stringify(selected ? solutionContent(selected) : emptySolution());
+  const original = selected ?? emptySolution();
+  const dirty = (Object.keys(draft) as (keyof SolutionDraft)[]).some(
+    (key) => draft[key] !== original[key],
+  );
   const staleDraft =
     baseVersion !== undefined && baseVersion !== (selected?.version ?? 0);
   const editable = !busy && !formatting && !recovery.entry && !recovery.damaged;
@@ -102,26 +104,25 @@ export function SolutionWorkspace({
       "already-formatted": "Code is already formatted.",
     }[notice];
 
+  function releaseDraft() {
+    persistenceActive.current = false;
+    recoverySnapshot.current = null;
+    setDeviceSaved(false);
+    try {
+      discardDraft(localStorage, problemId, writerId);
+    } catch {
+      setStorageError("Could not clear the device draft.");
+    }
+  }
+
   useEffect(() => {
-    onDirtyChange(dirty, () => {
-      persistenceActive.current = false;
-      try {
-        discardDraft(
-          localStorage,
-          problemId,
-          expectedDraftId.current ?? writerId,
-        );
-      } catch {
-        /* Keep inaccessible storage. */
-      }
-    });
+    onDirtyChange(dirty, releaseDraft);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
 
   useEffect(() => () => formatWorker.current?.terminate(), []);
 
   function persist(value: SolutionDraft) {
-    if (!persistenceActive.current) return;
     try {
       const id = (newId.current ??= crypto.randomUUID());
       writeDraft(
@@ -135,9 +136,9 @@ export function SolutionWorkspace({
           baseVersion: baseVersion ?? selected?.version ?? 0,
           savedAt: new Date().toISOString(),
         },
-        expectedDraftId.current,
+        recoverySnapshot.current,
       );
-      expectedDraftId.current = writerId;
+      recoverySnapshot.current = null;
       setDeviceSaved(true);
       setStorageError("");
     } catch (failure) {
@@ -159,8 +160,9 @@ export function SolutionWorkspace({
         discardDraft(
           localStorage,
           problemId,
-          expectedDraftId.current ?? writerId,
+          recoverySnapshot.current ?? writerId,
         );
+        recoverySnapshot.current = null;
         setDeviceSaved(false);
         setStorageError("");
       } catch {
@@ -169,34 +171,31 @@ export function SolutionWorkspace({
     }
   }, [draft, dirty, selected?.version, baseVersion]);
 
-  function clearRecovery() {
+  function resolveRecovery(restore: boolean) {
+    const entry = recovery.entry;
     try {
-      discardDraft(localStorage, problemId, recovery.entry?.writerId);
-      setRecovery({ entry: null, damaged: false });
-      setRecoveryOpen(false);
+      if (restore && entry) {
+        // Another edit from the same writer can arrive while the dialog is open.
+        requireCurrentDraft(localStorage, problemId, entry);
+        newId.current = entry.newId;
+        recoverySnapshot.current = entry;
+        persistenceActive.current = true;
+        setSelectedId(entry.solutionId);
+        setBaseVersion(entry.baseVersion);
+        replaceDraft(entry.draft);
+        setNotice(null);
+        setError("");
+      } else {
+        discardDraft(localStorage, problemId, entry ?? undefined);
+      }
       setStorageError("");
     } catch {
       setStorageError(
         "The device draft changed or storage is unavailable. The existing draft was kept. Reload to recover it.",
       );
-      setRecovery({ entry: null, damaged: false });
-      setRecoveryOpen(false);
     }
-  }
-
-  function restoreRecovery() {
-    const entry = recovery.entry;
-    if (!entry) return;
-    newId.current = entry.newId;
-    expectedDraftId.current = entry.writerId;
-    persistenceActive.current = true;
-    setSelectedId(entry.solutionId);
-    setBaseVersion(entry.baseVersion);
-    replaceDraft(entry.draft);
     setRecovery({ entry: null, damaged: false });
     setRecoveryOpen(false);
-    setNotice(null);
-    setError("");
   }
 
   function stopFormatting() {
@@ -227,18 +226,11 @@ export function SolutionWorkspace({
       setRecoveryOpen(true);
       return;
     }
-    persistenceActive.current = false;
-    try {
-      discardDraft(localStorage, problemId, writerId);
-    } catch {
-      /* Preserve inaccessible storage. */
-    }
+    releaseDraft();
     stopFormatting();
     setSelectedId(entry?.id ?? null);
     newId.current = null;
-    expectedDraftId.current = undefined;
     setBaseVersion(undefined);
-    setDeviceSaved(false);
     replaceDraft(entry ? solutionContent(entry) : emptySolution());
     setNotice(null);
     setError("");
@@ -285,14 +277,8 @@ export function SolutionWorkspace({
       setError(failure);
       return;
     }
-    persistenceActive.current = false;
-    try {
-      discardDraft(localStorage, problemId, writerId);
-    } catch {
-      /* Keep inaccessible storage. */
-    }
+    releaseDraft();
     setBaseVersion(undefined);
-    setDeviceSaved(false);
     const next = entries.find((entry) => entry.id !== selected.id);
     setSelectedId(next?.id ?? null);
     newId.current = null;
@@ -486,13 +472,13 @@ export function SolutionWorkspace({
               </p>
             ) : null}
             <div className="dialog-footer">
-              <button className="button" onClick={clearRecovery}>
+              <button className="button" onClick={() => resolveRecovery(false)}>
                 Discard draft
               </button>
               {recovery.entry ? (
                 <button
                   className="button button-primary"
-                  onClick={restoreRecovery}
+                  onClick={() => resolveRecovery(true)}
                 >
                   Restore draft
                 </button>

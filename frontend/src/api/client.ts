@@ -48,3 +48,14 @@ export function errorMessage(error: unknown) {
     ? error.message
     : "The server could not be reached. Try again.";
 }
+
+export async function loadWorkspace(
+  signal?: AbortSignal,
+): Promise<ApiWorkspace> {
+  const { data } = await api.GET("/api/workspace", {
+    signal,
+    params: { query: { include_solutions: false } },
+  });
+  if (!data) throw new Error("Missing workspace");
+  return data;
+}

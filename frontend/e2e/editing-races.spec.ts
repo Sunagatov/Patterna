@@ -93,20 +93,7 @@ test("an old lazy-load response cannot hide newly restored solutions", async ({
     .click();
   const backup = await (await page.request.get("/api/data/export")).json();
   const title = `Restored during loading ${test.info().project.name} ${crypto.randomUUID().slice(0, 8)}`;
-  backup.solutions.push({
-    id: crypto.randomUUID(),
-    problemId: 1,
-    version: 1,
-    title,
-    language: "",
-    approach: "",
-    timeComplexity: "",
-    spaceComplexity: "",
-    code: "return 1",
-    thoughts: "",
-    createdAt: "2026-12-01T12:00:00Z",
-    updatedAt: "2026-12-01T12:00:00Z",
-  });
+  backup.solutions.push({ ...sampleSolution(title), version: 1 });
   await page.getByRole("button", { name: "Your data", exact: true }).click();
   await page.getByLabel("Choose backup", { exact: false }).setInputFiles({
     name: "restore.json",
@@ -229,6 +216,9 @@ test("editing one saved solution preserves the other and its own creation date",
   };
   const first = await save("first solution");
   await page.getByRole("button", { name: "Add solution", exact: true }).click();
+  const title = `Practice ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(title);
   const second = await save("second solution");
   expect(second.id).not.toBe(first.id);
   const edited = await save("revised second solution");
@@ -241,4 +231,154 @@ test("editing one saved solution preserves the other and its own creation date",
     await page.request.get("/api/problems/1/solutions")
   ).json();
   expect(rows).toEqual(expect.arrayContaining([first, edited]));
+
+  await page.reload();
+  if (isMobile) await page.getByRole("button", { name: /^Solutions/ }).click();
+  await page.getByRole("button", { name: title, exact: true }).click();
+  await expect(code).toHaveValue(edited.code);
+  page.once("dialog", (dialog) =>
+    dialog.message().includes(title) ? dialog.accept() : dialog.dismiss(),
+  );
+  await page.getByRole("button", { name: "Delete selected solution" }).click();
+  await expect(
+    page.getByText("Solution deleted.", { exact: true }),
+  ).toBeVisible();
+  const remaining = await (
+    await page.request.get("/api/problems/1/solutions")
+  ).json();
+  expect(remaining).toEqual(
+    rows.filter((row: { id: string }) => row.id !== edited.id),
+  );
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Patterna home" })
+    .click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByLabel("Owner password")).toBeVisible();
+  expect((await page.request.get("/api/workspace")).status()).toBe(401);
+});
+
+test("a stale recovery dialog cannot replace or discard newer edits in the first tab", async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await editor(page, isMobile);
+  const code = page.getByLabel("Solution code", { exact: true });
+  await code.fill("first edit");
+  const second = await context.newPage();
+  for (const action of ["Restore draft", "Discard draft"]) {
+    await second.goto("/problems/concatenation-of-array");
+    const button = second.getByRole("button", { name: action, exact: true });
+    await expect(button).toBeVisible();
+    const newer = "edited while waiting for " + action;
+    await code.fill(newer);
+    await button.click();
+    await expect(second.getByText(/device draft changed/)).toBeVisible();
+    await expect(code).toHaveValue(newer);
+    expect(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("patterna.solution-draft.v1.1")!)
+            .draft.code,
+      ),
+    ).toBe(newer);
+  }
+  await second.close();
+});
+
+function sampleSolution(title: string) {
+  return {
+    id: crypto.randomUUID(),
+    problemId: 1,
+
+    title,
+    language: "",
+    approach: "",
+    timeComplexity: "",
+    spaceComplexity: "",
+    code: "return 1",
+    thoughts: "",
+    createdAt: "2026-12-01T12:00:00Z",
+    updatedAt: "2026-12-01T12:00:00Z",
+  };
+}
+
+test("a problem opened during browser import loads the imported solution", async ({
+  page,
+  isMobile,
+}) => {
+  const title = `Imported ${crypto.randomUUID()}`;
+  await page.evaluate(
+    (entry) =>
+      localStorage.setItem("patterna.solutions.v1", JSON.stringify([entry])),
+    sampleSolution(title),
+  );
+  await page.reload();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/browser-import*", async (route) => {
+    await hold;
+    await route.continue();
+  });
+  await page
+    .getByRole("button", { name: "Import previous browser data" })
+    .click();
+  try {
+    await page
+      .getByRole("link", { name: "Concatenation of Array", exact: true })
+      .click();
+    await expect(page.getByText("Importing browser data…")).toBeVisible();
+  } finally {
+    release();
+  }
+  if (isMobile) await page.getByRole("button", { name: /^Solutions/ }).click();
+  await expect(
+    page.getByRole("button", { name: title, exact: true }),
+  ).toBeVisible();
+});
+
+test("an empty workspace response offers retry instead of hanging", async ({
+  page,
+}) => {
+  const workspace = "**/api/workspace*";
+  await page.route(workspace, (route) => route.fulfill({ status: 204 }));
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await page.unroute(workspace);
+  await retry.click();
+  await expect(
+    page.getByRole("heading", { name: "Problem library", exact: true }),
+  ).toBeVisible();
+});
+
+test("a missing progress receipt reports an error and allows retry", async ({
+  page,
+}) => {
+  await page.goto("/problems/concatenation-of-array");
+  const review = page.getByRole("button", {
+    name: "Needs review",
+    exact: true,
+  });
+  await expect(review).toBeVisible();
+  const original = await review.getAttribute("aria-pressed");
+  await page.route(
+    "**/api/problems/1/progress",
+    (route) => route.fulfill({ status: 204 }),
+    { times: 1 },
+  );
+  await review.click();
+  await expect(page.getByRole("alert")).toContainText("Try again");
+  await expect(review).toHaveAttribute("aria-pressed", String(original));
+  await review.click();
+  await expect(review).toHaveAttribute(
+    "aria-pressed",
+    String(original !== "true"),
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await review.click();
+  await expect(review).toHaveAttribute("aria-pressed", String(original));
 });

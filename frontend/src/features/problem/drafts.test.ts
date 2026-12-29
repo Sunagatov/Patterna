@@ -76,11 +76,19 @@ describe("recoverable device drafts", () => {
       writerId: "a1b2c3d4-0000-4000-8000-000000000003",
     };
     expect(() => writeDraft(device, 1, other)).toThrow();
-    writeDraft(device, 1, other, draft.writerId);
+    writeDraft(device, 1, other, draft);
     discardDraft(device, 1, draft.writerId);
     expect(readDraft(device, 1)).toEqual(other);
     discardDraft(device, 1, other.writerId);
     expect(readDraft(device, 1)).toBeNull();
+  });
+  it("rejects a stale takeover even if the writer and timestamp are unchanged", () => {
+    const device = storage();
+    const latest = { ...draft, draft: { ...draft.draft, code: "newer edit" } };
+    writeDraft(device, 1, latest);
+    expect(() => writeDraft(device, 1, draft, draft)).toThrow();
+    expect(() => discardDraft(device, 1, draft)).toThrow();
+    expect(readDraft(device, 1)).toEqual(latest);
   });
   it("leaves damaged data untouched and reports storage failures", () => {
     const device = storage();

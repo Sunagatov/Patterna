@@ -35,25 +35,29 @@ export function useLibrary(initial: Problem[]) {
   }
 
   async function saveProgress(id: number, change: ProgressChange) {
-    const field = "status" in change ? "status" : "needsReview";
+    const [field, expected] =
+      "status" in change
+        ? (["status", change.status] as const)
+        : (["needsReview", change.needsReview] as const);
     return perform(`${id}:${field}`, async () => {
       const { data } = await api.PATCH("/api/problems/{problem_id}/progress", {
         params: { path: { problem_id: id } },
         body: change,
       });
-      if (data)
-        update(id, (problem) => ({
-          ...problem,
-          [field]: data[field],
-          // Review and status saves are independent and can finish out of order.
-          // Only a status response owns the status dates.
-          ...(field === "status"
-            ? {
-                firstSolvedAt: data.firstSolvedAt,
-                statusChangedAt: data.statusChangedAt,
-              }
-            : {}),
-        }));
+      if (!data || data[field] !== expected)
+        throw new Error("Unexpected progress receipt");
+      update(id, (problem) => ({
+        ...problem,
+        [field]: data[field],
+        // Review and status saves are independent and can finish out of order.
+        // Only a status response owns the status dates.
+        ...(field === "status"
+          ? {
+              firstSolvedAt: data.firstSolvedAt,
+              statusChangedAt: data.statusChangedAt,
+            }
+          : {}),
+      }));
     });
   }
 

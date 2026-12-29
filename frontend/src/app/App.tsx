@@ -3,7 +3,7 @@ import { LibraryHeader, SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { useTheme } from "./useTheme";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, errorMessage } from "../api/client";
+import { api, ApiError, errorMessage, loadWorkspace } from "../api/client";
 import type { ApiWorkspace } from "../api/client";
 import { readBrowserImport, rememberBrowserImport } from "../api/browserImport";
 import { SignIn } from "./SignIn";
@@ -18,13 +18,9 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .GET("/api/workspace", {
-        signal: controller.signal,
-        params: { query: { include_solutions: false } },
-      })
-      .then(({ data }) => {
-        if (!controller.signal.aborted && data) setWorkspace(data);
+    loadWorkspace(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setWorkspace(data);
       })
       .catch((failure) => {
         if (controller.signal.aborted) return;
@@ -217,15 +213,16 @@ function WorkspaceApp({
         library={library}
         active={!detailRoute}
         onRestored={async () => {
-          const { data } = await api.GET("/api/workspace", {
-            params: { query: { include_solutions: false } },
-          });
-          if (!data) throw new Error("Missing restored workspace");
+          const data = await loadWorkspace();
           library.replaceProblems(data.problems);
           solutions.replaceEntries([]);
         }}
       />
-      {problem ? (
+      {detailRoute && busy ? (
+        <main className="workspace" id="main" tabIndex={-1}>
+          <p role="status">Importing browser data…</p>
+        </main>
+      ) : problem ? (
         <TaskPage
           key={problem.id}
           problem={problem}

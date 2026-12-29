@@ -55,11 +55,21 @@ export function readDraft(
   return record;
 }
 
+export function requireCurrentDraft(
+  storage: Storage,
+  problemId: number,
+  expected: RecoveredDraft,
+) {
+  const current = readDraft(storage, problemId);
+  if (JSON.stringify(current) !== JSON.stringify(expected))
+    throw new Error("The device draft changed");
+}
+
 export function writeDraft(
   storage: Storage,
   problemId: number,
   draft: RecoveredDraft,
-  expectedId?: string,
+  recovery: RecoveredDraft | null = null,
 ) {
   // Never replace a recoverable draft with one our own reader would reject.
   if (
@@ -67,24 +77,26 @@ export function writeDraft(
     exceedsTextLimit(draft.draft.thoughts)
   )
     throw new DraftTooLong();
-  const existing = readDraft(storage, problemId);
-  if (
-    existing &&
-    existing.writerId !== draft.writerId &&
-    existing.writerId !== expectedId
-  )
-    throw new Error("Another tab has a draft");
+  if (recovery) {
+    requireCurrentDraft(storage, problemId, recovery);
+  } else {
+    const existing = readDraft(storage, problemId);
+    if (existing && existing.writerId !== draft.writerId)
+      throw new Error("Another tab has a draft");
+  }
   storage.setItem(prefix + problemId, JSON.stringify(draft));
 }
 
 export function discardDraft(
   storage: Storage,
   problemId: number,
-  expectedId?: string,
+  expected?: string | RecoveredDraft,
 ) {
-  if (expectedId && readDraft(storage, problemId)?.writerId !== expectedId)
-    return;
-  if (!expectedId) {
+  if (typeof expected === "string") {
+    if (readDraft(storage, problemId)?.writerId !== expected) return;
+  } else if (expected) {
+    requireCurrentDraft(storage, problemId, expected);
+  } else {
     let existing: RecoveredDraft | null = null;
     try {
       existing = readDraft(storage, problemId);

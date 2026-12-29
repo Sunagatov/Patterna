@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, errorMessage } from "../api/client";
+import { api, errorMessage, loadWorkspace } from "../api/client";
 import type { ApiWorkspace } from "../api/client";
 
 export function SignIn({
@@ -22,10 +22,7 @@ export function SignIn({
           setError("");
           try {
             await api.POST("/api/session", { body: { password } });
-            const { data } = await api.GET("/api/workspace", {
-              params: { query: { include_solutions: false } },
-            });
-            if (!data) throw new Error("Missing workspace");
+            const data = await loadWorkspace();
             form.reset();
             onSignIn(data);
           } catch (failure) {
